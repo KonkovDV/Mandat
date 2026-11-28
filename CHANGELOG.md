@@ -4,6 +4,8 @@
 
 ## Не выпущено
 
+- Выкладка стенда задаёт umask 022 сама: при закрытом umask оператора пакет ставился с правами 600, и служба не стартовала. Секреты по-прежнему получают права 600 явно.
+
 ### Консультант стенда на YandexGPT Pro 5.1 (28.11.2026)
 
 - [Живой стенд](https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/) работает по HTTPS через API Gateway Yandex Cloud, а его консультант — на российской YandexGPT Pro 5.1 через Yandex AI Studio: OpenRouter отвечает российским серверам 403. Замер на сервере стенда ([замер](docs/ADVISORY_MODELS.md#стенд-в-yandex-cloud-yandexgpt-pro-51)): 17 из 17 ограничений устава, ноль лишних фактов, медиана ответа 0,64 с; YandexGPT Lite — 16 из 17 и один факт с цитатой, но не того вида. Открытые модели по-прежнему замеряются через OpenRouter, для видеокарты банка остаётся Mistral Small 3.2. `scripts/deploy_stand.sh` выбирает провайдера модели: `MANDAT_STAND_LLM_BASE_URL`, `MANDAT_STAND_LLM_HOSTS` (по умолчанию хост из адреса) и `MANDAT_STAND_LLM_EXTRA`, без них — OpenRouter, как раньше ([STAND](docs/STAND.md#модель-консультанта)). Слайд 17, README и сайт называют модель стенда и ведут на живой стенд.
