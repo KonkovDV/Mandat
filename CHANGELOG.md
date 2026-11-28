@@ -6,6 +6,7 @@
 
 ### Стенд за HTTPS-прокси (28.11.2026)
 
+- Режим «за шлюзом» в `scripts/deploy_stand.sh` (`MANDAT_STAND_BEHIND_GATEWAY=1`): nginx отвечает 403 на запрос без заголовка `X-Mandat-Gateway` с секретом шлюза, прямой путь по HTTP на машину закрыт; адрес клиента для `limit_req` и fail2ban — последний в `X-Forwarded-For`, бан за шлюзом делает сам nginx; cookie консоли с `Secure`. Секрет хранится в `/etc/mandat-stand.env`, в спецификации шлюза — строка `X-Mandat-Gateway: <SECRET>` ([стенд](docs/STAND.md#режим-за-шлюзом)).
 - Стенд открывается через API Gateway Yandex Cloud с доверенным сертификатом: готовая [спецификация шлюза](deploy/yandex-api-gateway.yaml) и шаги в [STAND](docs/STAND.md#https-через-api-gateway-yandex-cloud). Консоль принимает POST со страницы шлюза, если его хост указан в `MANDAT_STAND_ORIGINS`; любой другой `Origin` по-прежнему получает отказ.
 
 ### Вкладка «Аналитика» консоли (28.11.2026)

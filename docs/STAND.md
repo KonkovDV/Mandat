@@ -92,7 +92,41 @@ MANDAT_STAND=1 mandat serve --port 8000     # http://127.0.0.1:8000/console/
 
 1. Консоль Yandex Cloud → API Gateway → «Создать API-шлюз», вставить [спецификацию](../deploy/yandex-api-gateway.yaml), заменив `<IP>` на публичный IP машины и `<HOST>` на адрес, с которым запускали `deploy_stand.sh`.
 2. Скопировать «Служебный домен» шлюза, например `d5d0example.apigw.yandexcloud.net`.
-3. На машине перезапустить выкладку с этим доменом, чтобы консоль принимала запросы со страницы шлюза: `MANDAT_STAND_ORIGINS=d5d0example.apigw.yandexcloud.net bash scripts/deploy_stand.sh <HOST>`.
-4. Стенд открывается по `https://<служебный домен>/console/`.
+3. На машине перезапустить выкладку в режиме «за шлюзом» с этим доменом: `MANDAT_STAND_BEHIND_GATEWAY=1 MANDAT_STAND_ORIGINS=d5d0example.apigw.yandexcloud.net bash scripts/deploy_stand.sh <HOST>`. Скрипт один раз печатает секрет шлюза.
+4. Вписать секрет в спецификацию вместо `<SECRET>` и сохранить шлюз (ниже).
+5. Стенд открывается по `https://<служебный домен>/console/`.
 
 `MANDAT_STAND_ORIGINS` — хосты через запятую, без схемы; запрос с любого другого `Origin` консоль по-прежнему отклоняет.
+
+### Режим «за шлюзом»
+
+Шлюз ходит на машину со своих адресов, поэтому без этого режима лимиты nginx по адресу и fail2ban видят один адрес на всех и душат или банят сам шлюз, а порт 80 машины открыт в обход HTTPS. С `MANDAT_STAND_BEHIND_GATEWAY=1` выкладка:
+
+- создаёт секрет (40 знаков hex, 160 бит), печатает его один раз и хранит в `/etc/mandat-stand.env` (права 600) как `MANDAT_STAND_GATEWAY_SECRET`; повторный запуск без переменных режим и секрет сохраняет. Свой секрет — `MANDAT_STAND_GATEWAY_SECRET=<32–46 знаков A-Z a-z 0-9 _ ->`, снять режим — `MANDAT_STAND_GATEWAY_SECRET=off`;
+- закрывает прямой путь: запрос без заголовка `X-Mandat-Gateway: <секрет>` получает 403 на любой путь, `/health` тоже (шлюз шлёт секрет и туда); сторож здоровья и самопроверка выкладки ходят в службу мимо nginx. Секрет сверяет `map` nginx в файле с правами 600, дальше nginx он не уходит. Отказы пишутся в `/var/log/nginx/mandat-stand-refused.log` с адресом соединения;
+- берёт адрес клиента из `X-Forwarded-For` (модуль real_ip): последний адрес цепочки, его дописывает шлюз; левые адреса присылает сам клиент, им nginx не верит. Доверие заголовку от любого соединения (`set_real_ip_from 0.0.0.0/0`) допустимо только потому, что запрос без секрета отвергнут раньше лимитов, бана и журнала доступа;
+- считает по этому адресу все зоны `limit_req` (тяжёлые действия за шлюзом — 120 в минуту, напрямую — 30) и обе тюрьмы fail2ban для nginx; бан — строка `deny` в `/etc/nginx/mandat-stand-banned.d/` и reload nginx, потому что iptables видит только адреса шлюза;
+- ставит `MANDAT_STAND_SECURE_COOKIE=1` (браузер видит HTTPS шлюза) и не запускает certbot: TLS у шлюза, а редирект на HTTPS увёл бы шлюз на прямой адрес. HSTS и `MANDAT_STAND_ORIGINS` остаются.
+
+В спецификации шлюза у каждой интеграции (`/`, `/console/`, `/{path+}`) в `headers` добавляется строка с секретом:
+
+```yaml
+        headers:
+          '*': '*'
+          Host: 153-51-161-7.sslip.io
+          X-Mandat-Gateway: <секрет из /etc/mandat-stand.env>
+```
+
+Повторная выкладка: `bash scripts/deploy_stand.sh 153-51-161-7.sslip.io` (режим и секрет берутся из `/etc/mandat-stand.env`). Секрет на машине: `grep ^MANDAT_STAND_GATEWAY_SECRET= /etc/mandat-stand.env`.
+
+Проверка после правки шлюза:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://153-51-161-7.sslip.io/health      # 403: прямой путь закрыт
+curl -s https://<служебный домен>/health                                          # 200, "console": true
+curl -s -o /dev/null -H 'X-Forwarded-For: 203.0.113.7' https://<служебный домен>/health
+tail -n 1 /var/log/nginx/access.log      # на машине: первым стоит ваш адрес, а не 203.0.113.7
+fail2ban-client status nginx-limit-req; fail2ban-client status mandat-stand-auth
+```
+
+Если первым в журнале стоит `203.0.113.7`, шлюз передаёт `X-Forwarded-For` клиента, не дописывая адрес сам: лимиты и бан по адресу клиент обходит подделкой заголовка, прямой путь секрет по-прежнему закрывает.
