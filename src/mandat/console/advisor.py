@@ -72,7 +72,11 @@ def _economy(client: Any) -> Economy | None:
 
 
 def model_client() -> tuple[ModelState, Any]:
-    """Состояние модели и клиент из настроек ``advisory/llm.py``. Без адреса модель выключена."""
+    """Состояние модели и клиент из настроек ``advisory/llm.py``. Без адреса модель выключена.
+
+    Имя модели в состоянии — открытое (``llm.public_model_name``): его видят ``/health``, страница и ответы консоли,
+    а каталог облака из URI модели остаётся в настройках службы.
+    """
     try:
         client = llm.OpenAICompatClient.from_env()
     except llm.LlmDisabled as exc:
@@ -80,11 +84,12 @@ def model_client() -> tuple[ModelState, Any]:
     except ValueError as exc:
         return ModelState(False, None, None, f"адрес модели не принят: {exc}"), None
     host = (urlparse(client.base_url).hostname or "").lower() or None
+    name = llm.public_model_name(str(client.model))
     meter = _economy(client)
     pause = meter.paused() if meter is not None else None
     if pause is not None:
-        return ModelState(True, str(client.model), host, pause.note, pause.reason), client
-    return ModelState(True, str(client.model), host, "модель подключена через OpenAI-совместимый API"), client
+        return ModelState(True, name, host, pause.note, pause.reason), client
+    return ModelState(True, name, host, "модель подключена через OpenAI-совместимый API"), client
 
 
 def _value(raw: int | Decimal | None) -> str | None:

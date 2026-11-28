@@ -60,6 +60,25 @@ class LlmDisabled(RuntimeError):
     pass
 
 
+# Схема и первый сегмент URI модели — служебные: у Yandex AI Studio это каталог облака
+# (``gpt://<каталог>/yandexgpt-5.1/latest``). В открытые ответы стенда они не попадают.
+_MODEL_URI_HEAD = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/]*/?")
+
+
+def public_model_name(model: str) -> str:
+    """Имя модели для открытых ответов: URI без схемы и первого сегмента, остальные имена как есть.
+
+    ``gpt://<каталог>/yandexgpt-5.1/latest`` → ``yandexgpt-5.1/latest``; ``deepseek/deepseek-v4-flash`` и
+    ``mistralai/mistral-small-3.2-24b-instruct`` не меняются. URI без имени после каталога — одна схема: ``gpt``.
+    В запрос к модели уходит полное имя: оно нужно провайдеру.
+    """
+    text = model.strip()
+    head = _MODEL_URI_HEAD.match(text)
+    if head is None:
+        return text
+    return text[head.end() :] or text.split(":", 1)[0]
+
+
 # Доп. поля запроса для шлюза модели (OpenRouter и подобные): что можно задать через MANDAT_LLM_EXTRA.
 # Модель, сообщения и температуру так не подменить; ключи вне списка отбрасываются.
 EXTRA_KEYS = frozenset({"provider", "usage", "reasoning", "response_format", "max_tokens", "transforms"})
