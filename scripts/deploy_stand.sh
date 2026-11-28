@@ -3,11 +3,19 @@
 # nginx с HTTPS (Let's Encrypt), HSTS, лимиты частоты, запрет индексации. Консоль сотрудника — /console/.
 # Запуск от root из папки проекта (клон репозитория):
 #   bash scripts/deploy_stand.sh stand.example.ru
-# Модель-советник через OpenRouter: ключ передаётся переменной окружения запуска и попадает только в
-# /etc/mandat-stand.env (права 600), в репозиторий и журнал выкладки — никогда:
+# Модель-советник: ключ передаётся переменной окружения запуска и попадает только в
+# /etc/mandat-stand.env (права 600), в репозиторий и журнал выкладки — никогда. По умолчанию — OpenRouter:
 #   MANDAT_STAND_LLM_KEY=sk-or-... bash scripts/deploy_stand.sh stand.example.ru
+# Сервер в России (OpenRouter отвечает ему 403) — YandexGPT Pro 5.1 через Yandex AI Studio, хост берётся из адреса:
+#   MANDAT_STAND_LLM_KEY=<ключ API AI Studio> MANDAT_STAND_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 \
+#   MANDAT_STAND_LLM_MODEL='gpt://<каталог>/yandexgpt-5.1/latest' MANDAT_STAND_LLM_EXTRA='{}' \
+#   bash scripts/deploy_stand.sh stand.example.ru
 # MANDAT_STAND_LLM_KEY=off снимает модель. Повторный запуск обновляет код и перезапускает службу; настройки в
 # /etc/mandat-stand.env сохраняются. Откат на предыдущую выкладку: bash scripts/deploy_stand.sh rollback
+# За API Gateway (TLS у шлюза): nginx пускает только запросы с заголовком X-Mandat-Gateway: <секрет>, адрес клиента
+# берёт из X-Forwarded-For. Секрет создаётся и печатается один раз, хранится в /etc/mandat-stand.env:
+#   MANDAT_STAND_BEHIND_GATEWAY=1 MANDAT_STAND_ORIGINS=<домен шлюза> bash scripts/deploy_stand.sh <HOST>
+# Свой секрет — MANDAT_STAND_GATEWAY_SECRET=<32–46 знаков A-Z a-z 0-9 _ ->, снять режим — MANDAT_STAND_GATEWAY_SECRET=off.
 # Эксплуатация: часовой пояс Москвы, swap на машине меньше 2 ГБ, потолок журнала systemd, сторож здоровья службы,
 # ежедневная копия данных в 03:15 МСК (14 копий), fail2ban для sshd и nginx, автоматические обновления безопасности.
 set -euo pipefail
@@ -24,8 +32,15 @@ PORT=${MANDAT_STAND_PORT:-8000}
 LLM_KEY=${MANDAT_STAND_LLM_KEY:-}
 LLM_MODEL=${MANDAT_STAND_LLM_MODEL:-mistralai/mistral-small-3.2-24b-instruct}
 LLM_BUDGET=${MANDAT_STAND_LLM_BUDGET:-1}
+# Провайдер модели: адрес OpenAI-совместимого API, разрешённые хосты (по умолчанию — хост из адреса) и доп. поля.
+LLM_BASE_URL=${MANDAT_STAND_LLM_BASE_URL:-https://openrouter.ai/api/v1}
+LLM_HOST=${LLM_BASE_URL#*://}; LLM_HOST=${LLM_HOST%%/*}; LLM_HOST=${LLM_HOST##*@}; LLM_HOST=${LLM_HOST%%:*}
+LLM_HOST=${LLM_HOST,,}
+LLM_HOSTS=${MANDAT_STAND_LLM_HOSTS:-$LLM_HOST}; LLM_HOSTS=${LLM_HOSTS,,}
 # OpenRouter: только провайдеры без хранения запросов и стоимость вызова в ответе (её считает дневной бюджет).
-LLM_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'
+# Yandex AI Studio поля OpenRouter не нужны: MANDAT_STAND_LLM_EXTRA='{}'.
+OPENROUTER_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'
+LLM_EXTRA=${MANDAT_STAND_LLM_EXTRA:-$OPENROUTER_EXTRA}
 EMAIL=${MANDAT_STAND_EMAIL:-}
 SWAP_MB=${MANDAT_STAND_SWAP_MB:-1024}
 FAIL2BAN=${MANDAT_STAND_FAIL2BAN:-1}
@@ -38,6 +53,10 @@ log() { printf '\n== %s\n' "$*"; }
 die() { printf 'ошибка: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'предупреждение: %s\n' "$*" >&2; }
 [ "$(id -u)" = 0 ] || die "запустите от root"
+case "$LLM_BASE_URL" in https://?*) ;; *) die "MANDAT_STAND_LLM_BASE_URL: нужен адрес https://…" ;; esac
+case "$LLM_HOSTS" in ''|*[!A-Za-z0-9.,-]*) die "MANDAT_STAND_LLM_HOSTS: только имена хостов через запятую, без схемы и пробелов" ;; esac
+case ",$LLM_HOSTS," in *",$LLM_HOST,"*) ;; *) die "MANDAT_STAND_LLM_HOSTS не содержит $LLM_HOST — хост из MANDAT_STAND_LLM_BASE_URL" ;; esac
+case "$LLM_EXTRA" in *"'"* | *$'\n'*) die "MANDAT_STAND_LLM_EXTRA: JSON в одну строку, без одинарных кавычек" ;; '{'*'}') ;; *) die "MANDAT_STAND_LLM_EXTRA: нужен JSON-объект, например '{}'" ;; esac
 
 python_bin() {
   for candidate in python3.13 python3.12 python3.11 python3; do
@@ -196,17 +215,21 @@ if [ -n "$LLM_KEY" ]; then  # строки MANDAT_LLM_* заменяются ц�
   sed -i '/^MANDAT_LLM_/d' "$ENV_FILE"
   if [ "$LLM_KEY" != off ]; then
     {
-      echo "MANDAT_LLM_BASE_URL=https://openrouter.ai/api/v1"
+      echo "MANDAT_LLM_BASE_URL=$LLM_BASE_URL"
       echo "MANDAT_LLM_MODEL=$LLM_MODEL"
       echo "MANDAT_LLM_API_KEY=$LLM_KEY"
-      echo "MANDAT_LLM_ALLOWED_HOSTS=openrouter.ai"
+      echo "MANDAT_LLM_ALLOWED_HOSTS=$LLM_HOSTS"
       echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'"
       echo "MANDAT_LLM_BUDGET_USD_PER_DAY=$LLM_BUDGET"
     } >> "$ENV_FILE"
   fi
 elif grep -q '^MANDAT_LLM_API_KEY=' "$ENV_FILE"; then
-  # Модель уже подключена: недостающие настройки дописываются, ключ и выбор модели остаются.
-  grep -q '^MANDAT_LLM_EXTRA=' "$ENV_FILE" || echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'" >> "$ENV_FILE"
+  # Модель уже подключена: недостающие настройки дописываются, адрес, ключ и выбор модели остаются. Поля OpenRouter
+  # дописываются только модели OpenRouter: YandexGPT и модель банка без строки MANDAT_LLM_EXTRA работают с '{}'.
+  if ! grep -q '^MANDAT_LLM_EXTRA=' "$ENV_FILE" \
+    && { [ -n "${MANDAT_STAND_LLM_EXTRA:-}" ] || grep -q '^MANDAT_LLM_BASE_URL=https://openrouter\.ai/' "$ENV_FILE"; }; then
+    echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'" >> "$ENV_FILE"
+  fi
   grep -q '^MANDAT_LLM_BUDGET_USD_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_USD_PER_DAY=$LLM_BUDGET" >> "$ENV_FILE"
 fi
 if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси перед стендом (API Gateway), через запятую
@@ -216,6 +239,38 @@ if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси �
   sed -i '/^MANDAT_STAND_ORIGINS=/d' "$ENV_FILE"
   echo "MANDAT_STAND_ORIGINS=$MANDAT_STAND_ORIGINS" >> "$ENV_FILE"
 fi
+# Режим «за шлюзом»: секрет из запуска, иначе из $ENV_FILE (повторный запуск режим сохраняет), иначе новый.
+GATEWAY_SECRET=${MANDAT_STAND_GATEWAY_SECRET:-}
+GATEWAY_NEW=0
+if [ "$GATEWAY_SECRET" = off ] || [ "${MANDAT_STAND_BEHIND_GATEWAY:-}" = 0 ]; then
+  sed -i '/^MANDAT_STAND_GATEWAY_SECRET=/d' "$ENV_FILE"
+  GATEWAY_SECRET=""
+else
+  [ -n "$GATEWAY_SECRET" ] || GATEWAY_SECRET=$(sed -n 's/^MANDAT_STAND_GATEWAY_SECRET=//p' "$ENV_FILE" | tail -n 1)
+  if [ -z "$GATEWAY_SECRET" ] && [ "${MANDAT_STAND_BEHIND_GATEWAY:-}" = 1 ]; then
+    # 160 бит: 40 знаков hex. Сравнение в map nginx без учёта регистра, поэтому только строчные hex.
+    GATEWAY_SECRET=$(openssl rand -hex 20 2>/dev/null || od -An -N20 -tx1 /dev/urandom | tr -d ' \n')
+    GATEWAY_NEW=1
+  fi
+fi
+if [ -n "$GATEWAY_SECRET" ]; then
+  case "$GATEWAY_SECRET" in
+    *[!A-Za-z0-9_-]*) die "MANDAT_STAND_GATEWAY_SECRET: только A-Z a-z 0-9 _ -" ;;
+  esac
+  # Не короче 32 знаков; не длиннее 46 — ключ map должен поместиться в корзину хеша nginx (64 байта).
+  [ "${#GATEWAY_SECRET}" -ge 32 ] && [ "${#GATEWAY_SECRET}" -le 46 ] || die "MANDAT_STAND_GATEWAY_SECRET: от 32 до 46 знаков"
+  sed -i '/^MANDAT_STAND_GATEWAY_SECRET=/d' "$ENV_FILE"
+  echo "MANDAT_STAND_GATEWAY_SECRET=$GATEWAY_SECRET" >> "$ENV_FILE"
+  # Браузер видит HTTPS шлюза: cookie сессии с Secure, хотя до машины запрос идёт по HTTP.
+  if grep -q '^MANDAT_STAND_SECURE_COOKIE=' "$ENV_FILE"; then
+    sed -i 's/^MANDAT_STAND_SECURE_COOKIE=.*/MANDAT_STAND_SECURE_COOKIE=1/' "$ENV_FILE"
+  else
+    echo "MANDAT_STAND_SECURE_COOKIE=1" >> "$ENV_FILE"
+  fi
+  grep -q '^MANDAT_STAND_ORIGINS=' "$ENV_FILE" \
+    || warn "за шлюзом нужен MANDAT_STAND_ORIGINS=<домен шлюза>: иначе консоль отклонит POST со страницы шлюза"
+fi
+GATEWAY_HOST=$(sed -n 's/^MANDAT_STAND_ORIGINS=//p' "$ENV_FILE" | tail -n 1 | cut -d, -f1)
 chown root:root "$ENV_FILE" && chmod 600 "$ENV_FILE"
 
 cat > "$UNIT" <<UNIT
@@ -338,15 +393,67 @@ systemctl restart mandat-stand
 systemctl enable -q --now mandat-stand-watchdog.timer mandat-stand-backup.timer
 
 log "nginx и HTTPS для $DOMAIN"
-cat > /etc/nginx/conf.d/mandat-stand-limits.conf <<'NGINX'
-# Лимиты частоты по адресу клиента: API, действия консоли и тяжёлые действия (модель, прогон, шлюз).
-limit_req_zone $binary_remote_addr zone=mandat_api:10m rate=10r/s;
-limit_req_zone $binary_remote_addr zone=mandat_heavy:10m rate=30r/m;
+# Тяжёлые действия (модель, прогон, шлюз): за API Gateway жюри приходит через общий NAT чаще, чем напрямую.
+HEAVY_RATE=30r/m
+if [ -n "$GATEWAY_SECRET" ]; then HEAVY_RATE=120r/m; fi
+cat > /etc/nginx/conf.d/mandat-stand-limits.conf <<NGINX
+# Лимиты частоты по адресу клиента (за шлюзом — по адресу из X-Forwarded-For): API, действия консоли и тяжёлые
+# действия. Значения задаёт scripts/deploy_stand.sh, правка руками пропадёт при следующей выкладке.
+limit_req_zone \$binary_remote_addr zone=mandat_api:10m rate=10r/s;
+limit_req_zone \$binary_remote_addr zone=mandat_heavy:10m rate=$HEAVY_RATE;
 # Файлы страницы: при первом открытии их два десятка, а жюри часто сидит за одним NAT.
-limit_req_zone $binary_remote_addr zone=mandat_static:10m rate=30r/s;
+limit_req_zone \$binary_remote_addr zone=mandat_static:10m rate=30r/s;
 limit_req_status 429;
 server_tokens off;
 NGINX
+GATEWAY_CONF=/etc/nginx/conf.d/mandat-stand-gateway.conf
+BANNED_DIR=/etc/nginx/mandat-stand-banned.d
+GATEWAY_SERVER=""
+if [ -n "$GATEWAY_SECRET" ]; then
+  mkdir -p "$BANNED_DIR"
+  # Файл с секретом читает только root (мастер nginx читает настройки от root).
+  (umask 077 && cat > "$GATEWAY_CONF" <<NGINX
+# Стенд «Мандата» за API Gateway: секрет шлюза (scripts/deploy_stand.sh, копия — в $ENV_FILE).
+# map ищет значение заголовка целиком по хешу: ни префиксов, ни регулярных выражений, по которым секрет можно
+# угадывать по частям; разница времени сравнения — наносекунды на фоне миллисекунд сети, перебор 160 бит
+# невозможен. Сравнение без учёта регистра, поэтому секрет — строчные hex.
+map \$http_x_mandat_gateway \$mandat_gateway {
+    default 0;
+    $GATEWAY_SECRET 1;
+}
+map \$mandat_gateway \$mandat_refused {
+    1 0;
+    default 1;
+}
+# Отказ без секрета пишется отдельно и с адресом соединения: X-Forwarded-For в таком запросе пишет кто угодно.
+log_format mandat_refused '\$realip_remote_addr - - [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_user_agent"';
+NGINX
+  )
+  chmod 600 "$GATEWAY_CONF"
+  GATEWAY_SERVER="
+    # За шлюзом: без заголовка X-Mandat-Gateway с секретом — 403 на любой путь, /health тоже (шлюз шлёт секрет
+    # и на него), так что прямой путь по HTTP на машину закрыт. Сторож и самопроверка ходят в службу мимо nginx.
+    if (\$mandat_gateway = 0) {
+        return 403;
+    }
+    # Адрес клиента — из X-Forwarded-For. set_real_ip_from 0.0.0.0/0 (верить заголовку от любого соединения)
+    # допустимо ТОЛЬКО потому, что запрос без секрета получает 403 раньше лимитов, бана и журнала доступа:
+    # всё, что дошло до limit_req и fail2ban, пришло от шлюза. Берётся последний адрес цепочки — его дописал
+    # шлюз (real_ip_recursive off); левые адреса присылает сам клиент, с recursive on и доверием ко всем
+    # адресам nginx взял бы самый левый, и клиент выбирал бы себе адрес для лимитов и бана.
+    set_real_ip_from 0.0.0.0/0;
+    set_real_ip_from ::/0;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive off;
+    access_log /var/log/nginx/access.log combined if=\$mandat_gateway;
+    access_log /var/log/nginx/mandat-stand-refused.log mandat_refused if=\$mandat_refused;
+    # Бан fail2ban за шлюзом — запрет адреса клиента в самом nginx (iptables видит только адреса шлюза).
+    include $BANNED_DIR/*.conf;
+    # Секрет дальше nginx не идёт.
+    proxy_set_header X-Mandat-Gateway \"\";"
+else
+  rm -f "$GATEWAY_CONF"
+fi
 REJECT_TLS=""
 NGINX_VERSION=$(nginx -v 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 if [ "$(printf '%s\n1.19.4\n' "$NGINX_VERSION" | sort -V | head -1)" = 1.19.4 ]; then
@@ -371,7 +478,7 @@ server {
     proxy_hide_header Strict-Transport-Security;
     proxy_hide_header X-Robots-Tag;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;$GATEWAY_SERVER
     proxy_set_header Host \$host;
     proxy_http_version 1.1;
     proxy_read_timeout 60s;
@@ -412,7 +519,10 @@ nginx -t -q && systemctl reload nginx
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; fi
 CONTACT=(--register-unsafely-without-email)
 [ -n "$EMAIL" ] && CONTACT=(-m "$EMAIL")
-if certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos "${CONTACT[@]}" --redirect --keep-until-expiring -q; then
+if [ -n "$GATEWAY_SECRET" ]; then
+  # TLS у шлюза: сертификат на машине не нужен, а редирект certbot на HTTPS увёл бы шлюз на прямой адрес.
+  URL="https://${GATEWAY_HOST:-$DOMAIN}/console/"
+elif certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos "${CONTACT[@]}" --redirect --keep-until-expiring -q; then
   URL="https://$DOMAIN/console/"
 else
   URL="http://$DOMAIN/console/"
@@ -432,6 +542,30 @@ ignoreregex =
 datepattern = ^[^\[]*\[({DATE})
               {^LN-BEG}
 F2B
+  F2B_ACTION_REQ="" F2B_ACTION_AUTH=""
+  if [ -n "$GATEWAY_SECRET" ]; then
+    # Своё действие бана: список deny в $BANNED_DIR, у каждой тюрьмы свой файл.
+    cat > /etc/fail2ban/action.d/mandat-stand-nginx.conf <<F2B
+# Бан за API Gateway: соединения приходят с адресов шлюза, запрет в iptables клиента не остановит, а шлюз забанил
+# бы целиком. Адрес клиента (последний в X-Forwarded-For) запрещает сам nginx — строкой deny и reload.
+[Definition]
+actionstart = mkdir -p $BANNED_DIR
+              touch $BANNED_DIR/<list>.conf
+actionstop = rm -f $BANNED_DIR/<list>.conf
+             systemctl reload nginx
+actioncheck =
+actionban = grep -qxF 'deny <ip>;' $BANNED_DIR/<list>.conf || echo 'deny <ip>;' >> $BANNED_DIR/<list>.conf
+            systemctl reload nginx
+actionunban = grep -vxF 'deny <ip>;' $BANNED_DIR/<list>.conf > $BANNED_DIR/<list>.tmp || true
+              mv $BANNED_DIR/<list>.tmp $BANNED_DIR/<list>.conf
+              systemctl reload nginx
+
+[Init]
+list = mandat
+F2B
+    F2B_ACTION_REQ="action = mandat-stand-nginx[list=limit-req]"
+    F2B_ACTION_AUTH="action = mandat-stand-nginx[list=auth]"
+  fi
   cat > /etc/fail2ban/jail.d/mandat-stand.conf <<JAIL
 # Стенд «Мандата». Свои адреса и NAT жюри — в MANDAT_STAND_FAIL2BAN_IGNORE при запуске выкладки.
 [DEFAULT]
@@ -455,6 +589,7 @@ logpath = /var/log/nginx/error.log
 findtime = 1m
 maxretry = 300
 bantime = 10m
+$F2B_ACTION_REQ
 
 [mandat-stand-auth]
 enabled = true
@@ -465,6 +600,7 @@ logpath = /var/log/nginx/access.log
 findtime = 10m
 maxretry = 20
 bantime = 1h
+$F2B_ACTION_AUTH
 JAIL
   if fail2ban-client -t >/dev/null 2>&1; then
     systemctl enable -q fail2ban
@@ -477,7 +613,15 @@ JAIL
 fi
 
 self_check
-if [ "${URL#https}" != "$URL" ]; then
+if [ -n "$GATEWAY_SECRET" ]; then
+  # Проверка через nginx на этой машине: шлюз начнёт слать секрет, когда его впишут в спецификацию.
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" http://127.0.0.1/health || true)
+  [ "$code" = 403 ] || die "без заголовка X-Mandat-Gateway nginx ответил $code, а не 403: прямой путь открыт"
+  # Секрет — через stdin curl, не в аргументах: аргументы видны в ps.
+  printf 'X-Mandat-Gateway: %s\n' "$GATEWAY_SECRET" \
+    | curl -fsSI -H @- -H "Host: $DOMAIN" http://127.0.0.1/console/ | grep -qi '^strict-transport-security' \
+    || die "с заголовком шлюза консоль не открылась или без HSTS: nginx -t, /var/log/nginx/error.log"
+elif [ "${URL#https}" != "$URL" ]; then
   curl -fsSI "$URL" | grep -qi '^strict-transport-security' || die "HTTPS без HSTS: проверьте nginx"
 fi
 echo
@@ -488,3 +632,12 @@ echo "Стенд:   $URL"
 echo "Здоровье: ${URL%/console/}/health"
 echo "Журнал службы: journalctl -u mandat-stand -f"
 echo "Копии данных: $BACKUPS (каждый день в 03:15 МСК, последние 14)"
+if [ -n "$GATEWAY_SECRET" ]; then
+  echo
+  echo "За шлюзом: без заголовка X-Mandat-Gateway nginx отвечает 403, отказы — /var/log/nginx/mandat-stand-refused.log"
+  if [ "$GATEWAY_NEW" = 1 ]; then
+    # Единственный раз, когда секрет печатается; дальше он только в $ENV_FILE (права 600).
+    echo "Секрет шлюза: $GATEWAY_SECRET"
+  fi
+  echo "В спецификации API Gateway, в headers каждой интеграции: X-Mandat-Gateway: <секрет из $ENV_FILE>"
+fi

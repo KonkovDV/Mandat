@@ -252,7 +252,19 @@ mandat incident-report --journal var/api/journal.jsonl --detected-at 2026-11-20T
 | `MANDAT_LLM_ALLOW_INSECURE_LOOPBACK` | `1` разрешает в `pilot` и `prod` `http` к модели на `127.0.0.1`, `localhost` или `::1` | выключено: в `pilot` и `prod` только `https` |
 | `MANDAT_LLM_EXTRA` | JSON с дополнительными полями запроса; принимаются только `provider`, `usage`, `reasoning`, `response_format`, `max_tokens`, `transforms` | пусто |
 
-Консультант стенда работает через OpenRouter на модели `mistralai/mistral-small-3.2-24b-instruct` с открытыми весами: в контуре банка её ставят на свою видеокарту. Как выбирали — в [замере моделей](ADVISORY_MODELS.md). Подключение через OpenRouter:
+Консультант живого стенда работает на российской модели YandexGPT Pro 5.1 в Yandex Cloud AI Studio: стенд стоит в Yandex Cloud, а OpenRouter на запросы с российских серверов отвечает 403. Модель с открытыми весами для контура банка — `mistralai/mistral-small-3.2-24b-instruct`, её ставят на свою видеокарту. Как выбирали — в [замере моделей](ADVISORY_MODELS.md). Подключение через Yandex AI Studio:
+
+```bash
+MANDAT_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1
+MANDAT_LLM_ALLOWED_HOSTS=ai.api.cloud.yandex.net
+MANDAT_LLM_MODEL=gpt://<каталог>/yandexgpt-5.1/latest
+MANDAT_LLM_API_KEY=<ключ API Yandex AI Studio>
+MANDAT_LLM_EXTRA={}
+```
+
+Поля OpenRouter AI Studio не нужны, поэтому `MANDAT_LLM_EXTRA={}`. Стоимость вызова в ответе не приходит: цену считает биллинг Yandex Cloud.
+
+Через OpenRouter — замер открытых моделей и сервер за пределами России:
 
 ```bash
 MANDAT_LLM_BASE_URL=https://openrouter.ai/api/v1
