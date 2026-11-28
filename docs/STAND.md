@@ -126,10 +126,12 @@ MANDAT_STAND=1 mandat serve --port 8000     # http://127.0.0.1:8000/console/
 1. Консоль Yandex Cloud → API Gateway → «Создать API-шлюз», вставить [спецификацию](../deploy/yandex-api-gateway.yaml), заменив `<IP>` на публичный IP машины и `<HOST>` на адрес, с которым запускали `deploy_stand.sh`.
 2. Скопировать «Служебный домен» шлюза, например `d5d0example.apigw.yandexcloud.net`.
 3. На машине перезапустить выкладку в режиме «за шлюзом» с этим доменом: `MANDAT_STAND_BEHIND_GATEWAY=1 MANDAT_STAND_ORIGINS=d5d0example.apigw.yandexcloud.net bash scripts/deploy_stand.sh <HOST>`. Скрипт один раз печатает секрет шлюза.
-4. Вписать секрет в спецификацию вместо `<SECRET>` и сохранить шлюз (ниже).
+4. Вписать в спецификацию секрет вместо `<SECRET>` и служебный домен вместо `<GATEWAY_DOMAIN>`, сохранить шлюз (ниже).
 5. Стенд открывается по `https://<служебный домен>/console/`.
 
 `MANDAT_STAND_ORIGINS` — хосты через запятую, без схемы; запрос с любого другого `Origin` консоль по-прежнему отклоняет.
+
+CORS отвечает сам шлюз, блоком `x-yc-apigateway.cors` спецификации: разрешена только страница служебного домена шлюза, методы GET, HEAD и POST, заголовок `Content-Type`, без учётных данных (`credentials: false`), ответ на предварительный запрос браузер помнит 10 минут. `Access-Control-Allow-Origin: *` шлюз не отдаёт.
 
 ### Режим «за шлюзом»
 
@@ -161,6 +163,7 @@ curl -s -o /dev/null -H 'X-Forwarded-For: 203.0.113.7' https://<служебны
 tail -n 1 /var/log/nginx/access.log      # на машине: первым стоит ваш адрес, а не 203.0.113.7;
                                          # в конце строки — X-Forwarded-For от шлюза целиком
 fail2ban-client status nginx-limit-req; fail2ban-client status mandat-stand-auth
+curl -s -o /dev/null -D - -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' https://<служебный домен>/console/api/session | grep -i '^access-control-allow-origin'   # только https://<служебный домен>, не *
 ```
 
 Если первым в журнале стоит `203.0.113.7`, шлюз передаёт `X-Forwarded-For` клиента, не дописывая адрес сам: лимиты и бан по адресу клиент обходит подделкой заголовка, прямой путь секрет по-прежнему закрывает. Если первым стоит не ваш адрес и не `203.0.113.7`, а адрес из сети шлюза (его видно последним в цепочке в конце строки), шлюз дописывает в цепочку себя: лимиты и бан тогда считают адреса шлюза, и бан одного адреса закрывает стенд всем, кто идёт через него.
