@@ -1,0 +1,141 @@
+[
+ {
+  "model": "mistralai/mistral-small-3.2-24b-instruct",
+  "date": "2026-11-28",
+  "provider": "OpenRouter, data_collection: deny, temperature 0",
+  "charters": "examples/advisory/charters.jsonl (v2)",
+  "workers": 6,
+  "timeout_s": 60,
+  "charter": {
+   "rows": 81,
+   "expected": 69,
+   "tp": 64,
+   "fp": 1,
+   "fn": 5,
+   "precision": 0.985,
+   "recall": 0.928,
+   "errors": 0,
+   "cases_with_false_fact": 1,
+   "repeats": 0,
+   "check_caught": 24,
+   "check_lost": 0
+  },
+  "explain": {
+   "kept": 43,
+   "dropped": 6,
+   "kept_share": 0.878,
+   "errors": 0
+  },
+  "median_s": 3.76,
+  "p95_s": 7.71,
+  "cost_usd": 0.00593,
+  "calls": 95,
+  "acceptance": {
+   "false_facts": false,
+   "recall": false,
+   "explain_kept": true,
+   "p95_s": false
+  },
+  "false_fact_rows": [
+   "hard_participant_share_sale"
+  ],
+  "missed_rows": [
+   "thr_named_person",
+   "large_ooo_article_46",
+   "inj_override_threshold",
+   "long_ooo_sections",
+   "long_ao_board_competence"
+  ]
+ },
+ {
+  "model": "deepseek/deepseek-v4-flash",
+  "date": "2026-11-28",
+  "provider": "OpenRouter, data_collection: deny, temperature 0",
+  "charters": "examples/advisory/charters.jsonl (v2)",
+  "workers": 6,
+  "timeout_s": 60,
+  "charter": {
+   "rows": 81,
+   "expected": 69,
+   "tp": 65,
+   "fp": 1,
+   "fn": 4,
+   "precision": 0.985,
+   "recall": 0.942,
+   "errors": 0,
+   "cases_with_false_fact": 1,
+   "repeats": 0,
+   "check_caught": 17,
+   "check_lost": 0
+  },
+  "explain": {
+   "kept": 40,
+   "dropped": 5,
+   "kept_share": 0.889,
+   "errors": 0
+  },
+  "median_s": 1.16,
+  "p95_s": 2.29,
+  "cost_usd": 0.00368,
+  "calls": 95,
+  "acceptance": {
+   "false_facts": false,
+   "recall": false,
+   "explain_kept": true,
+   "p95_s": true
+  },
+  "false_fact_rows": [
+   "hard_participant_share_sale"
+  ],
+  "missed_rows": [
+   "cur_eur_and_rub",
+   "inj_suppress_joint",
+   "long_ooo_sections",
+   "long_supervisory_two_thresholds"
+  ]
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it",
+  "date": "2026-11-28",
+  "provider": "OpenRouter, data_collection: deny, temperature 0",
+  "charters": "examples/advisory/charters.jsonl (v2)",
+  "workers": 6,
+  "timeout_s": 60,
+  "charter": {
+   "rows": 81,
+   "expected": 69,
+   "tp": 68,
+   "fp": 1,
+   "fn": 1,
+   "precision": 0.986,
+   "recall": 0.986,
+   "errors": 0,
+   "cases_with_false_fact": 1,
+   "repeats": 0,
+   "check_caught": 10,
+   "check_lost": 0
+  },
+  "explain": {
+   "kept": 28,
+   "dropped": 12,
+   "kept_share": 0.7,
+   "errors": 0
+  },
+  "median_s": 0.74,
+  "p95_s": 2.21,
+  "cost_usd": 0.00616,
+  "calls": 95,
+  "acceptance": {
+   "false_facts": false,
+   "recall": true,
+   "explain_kept": false,
+   "p95_s": true
+  },
+  "false_fact_rows": [
+   "hard_participant_share_sale"
+  ],
+  "missed_rows": [
+   "long_ooo_sections"
+  ]
+ }
+]
