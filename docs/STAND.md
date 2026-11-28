@@ -85,7 +85,7 @@ journalctl -u mandat-stand -n 50             # журнал службы
 - **Перезапуск.** `Restart=always`, не больше 5 запусков за 5 минут. Сторож `mandat-stand-watchdog.timer` раз в минуту спрашивает `/health` и после трёх неудач подряд перезапускает службу, в том числе упавшую по пределу запусков; остановленную оператором (`systemctl stop`) не поднимает. Его журнал: `journalctl -u mandat-stand-watchdog`.
 - **Копии.** `mandat-stand-backup.timer` в 03:15 МСК запускает `mandat backup`: журнал аудита копируется под его блокировкой записи и сразу проверяется, базы SQLite — их собственным резервным копированием, остальные файлы каталога `/var/lib/mandat-stand` (разборы, заключения) — по одному, атомарно. Служба при этом работает. Копии лежат в `/var/backups/mandat-stand/mandat-ГГГГММДД-ЧЧММСС` (права 700, внутри `MANIFEST.json` с SHA-256 каждого файла), хранятся последние 14. Временные каталоги демо-издателя в копию не входят: ключи их списков жили в памяти процесса. Настройки `/etc/mandat-stand.env` в копию не входят: в них ключ. Копия вне расписания: `systemctl start mandat-stand-backup`; выкладка снимает одну копию сама.
 - **Восстановление.** `systemctl stop mandat-stand`, `cp -a /var/backups/mandat-stand/<копия>/data/. /var/lib/mandat-stand/`, `chown -R mandat:mandat /var/lib/mandat-stand`, `systemctl start mandat-stand`, затем `mandat journal-verify /var/lib/mandat-stand/journal.jsonl`.
-- **fail2ban** включён по умолчанию: `sshd` — 5 неудачных входов за 10 минут, бан на час; `nginx-limit-req` — 300 отказов лимита API за минуту, бан на 10 минут; `mandat-stand-auth` — 20 ответов 401 и 403 на `/v1/` и `/access/v1/` за 10 минут, бан на час. Зона тяжёлых действий консоли и файлы страницы в бан не ведут: в их лимит упираются люди за одним NAT. Настройка, которая не проходит `fail2ban-client -t`, снимается, остальное работает. Кто в бане: `fail2ban-client status mandat-stand-auth`.
+- **fail2ban** включён по умолчанию: `sshd` — 5 неудачных входов за 10 минут, бан на час; `nginx-limit-req` — 300 отказов лимита API за минуту, бан на 10 минут; `mandat-stand-auth` — 20 ответов 401 и 403 на `/v1/` и `/access/v1/` за 10 минут, бан на час. Зона тяжёлых действий консоли и файлы страницы в бан не ведут: в их лимит упираются люди за одним NAT. Настройка, которая не проходит `fail2ban-client -t`, снимается, остальное работает. Кто в бане: `fail2ban-client status mandat-stand-auth`. За API Gateway обе тюрьмы nginx считают и банят адрес клиента, а не шлюза: бан — строка `deny` в nginx ([режим «за шлюзом»](#режим-за-шлюзом)).
 - **Обновления.** `unattended-upgrades` ставит обновления безопасности каждый день, сервер сам не перезагружается: после обновления ядра появляется `/var/run/reboot-required`, перезагрузку делает оператор.
 
 ## Откат
@@ -144,7 +144,7 @@ MANDAT_STAND=1 mandat serve --port 8000     # http://127.0.0.1:8000/console/
           X-Mandat-Gateway: <секрет из /etc/mandat-stand.env>
 ```
 
-Повторная выкладка: `bash scripts/deploy_stand.sh 153-51-161-7.sslip.io` (режим и секрет берутся из `/etc/mandat-stand.env`). Секрет на машине: `grep ^MANDAT_STAND_GATEWAY_SECRET= /etc/mandat-stand.env`.
+Повторная выкладка: `bash scripts/deploy_stand.sh 153-51-161-7.sslip.io`. Режим, секрет, `MANDAT_STAND_ORIGINS` и модель консультанта (строки `MANDAT_LLM_*`, на живом стенде — YandexGPT Pro 5.1) берутся из `/etc/mandat-stand.env`: без `MANDAT_STAND_LLM_KEY` и `MANDAT_STAND_ORIGINS` в запуске выкладка эти строки не меняет. Секрет на машине: `grep ^MANDAT_STAND_GATEWAY_SECRET= /etc/mandat-stand.env`.
 
 Проверка после правки шлюза:
 
