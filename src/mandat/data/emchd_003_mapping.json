@@ -38,6 +38,8 @@
   "notarization_path_verified": true,
   "notarization_details": ["@МестоДовер", "@УплНотДейст", "СвНотДейств/@Должность", "СвНотДейств/@РегНомНот"],
   "notarization_details_verified": true,
+  "notarization_notary": "СвНотДейств/@РегНомНот",
+  "notarization_notary_verified": true,
   "transfer": {
     "note": "Документ в порядке передоверия: в XSD это ветвь Документ/Передов вместо Документ/Довер, поля лежат по другим путям. Вид передоверителя задаёт элемент внутри ПередПолн.",
     "marker": "Документ/Передов",

@@ -28,7 +28,15 @@ from mandat.domain.identifiers import (
 from mandat.domain.model import Case, EvidenceRef, ExecutiveRecord, Finding, PowerOfAttorney, Subdelegation
 from mandat.domain.verdict import LegalEffect
 from mandat.intake.charter import CandidateFact, extract_charter_facts
-from mandat.ports import BankruptcyStatus, Ports, RegistryObservation, RegistryStatus, SignatureStatus
+from mandat.ports import (
+    BankruptcyStatus,
+    NotaryAnswer,
+    NotaryStatus,
+    Ports,
+    RegistryObservation,
+    RegistryStatus,
+    SignatureStatus,
+)
 from mandat.rules import conclusions as registry
 from mandat.rules.classifier import Classifier, default_classifier
 from mandat.rules.pack import OperationCatalog, RulePack
@@ -66,6 +74,7 @@ class RuleContext:
     # Факты, найденные в тексте устава шаблонами. Когда действует заключение, ``charter_facts`` — его ограничения.
     heuristic_facts: list[CandidateFact] = field(default_factory=list)
     _registry: dict[str, RegistryObservation] = field(default_factory=dict, repr=False)
+    _notary: dict[str, NotaryAnswer] = field(default_factory=dict, repr=False)
 
     def registry(self, number: str | None) -> RegistryObservation:
         """Один снимок реестра на проверку: каждый номер запрашивается один раз, правила читают один ответ."""
@@ -95,6 +104,21 @@ class RuleContext:
         rep = next((r for r in link.representatives if r.inn and r.inn == requester.inn), None)
         rep = rep or next((r for r in link.representatives if r.inn), None)
         return {"principal_inn": link.principal.inn, "representative_inn": rep.inn if rep else None}
+
+    def notary(self, poa: PowerOfAttorney) -> NotaryAnswer:
+        """Ответ реестра нотариальных действий по нотариально удостоверенной МЧД: один запрос на проверку.
+
+        Ключ запроса — номер МЧД и регистрационный номер нотариуса из ``СвНотУд``.
+        """
+        key = normalize_poa_number(poa.number) or ""
+        if key not in self._notary:
+            self._notary[key] = self.ports.notary.status(poa.number or "", poa.notary_reg_number or "")
+        return self._notary[key]
+
+    @property
+    def notary_answered(self) -> bool:
+        """Реестр нотариальных действий ответил по МЧД кейса чем-то, кроме «не проверено»."""
+        return any(answer.status is not NotaryStatus.NOT_CHECKED for answer in self._notary.values())
 
     @property
     def case_ref(self) -> EvidenceRef:
@@ -1644,6 +1668,64 @@ def _subdelegator_kind(parent: PowerOfAttorney, child: PowerOfAttorney) -> str:
     return child.subdelegator_kind
 
 
+def _notary_registry(ctx: RuleContext, child: PowerOfAttorney, answer: NotaryAnswer) -> Finding:
+    """Ответ реестра нотариальных действий по нотариально удостоверенной дочерней МЧД.
+
+    О нотариальной отмене третьи лица считаются извещёнными на следующий день после внесения сведений в реестр
+    (п. 1 ст. 189 ГК РФ). Отмена, внесённая раньше дня операции, опровергает, как отмена в реестре ФНС у R-REG-001.
+    Внесённая в день операции — разбор: извещённым банк считается только со следующего дня. Внесённая позже
+    операции — разбор, как поздняя отмена у R-REG-001. Отмена без даты внесения, «не найдено» и нераспознанный
+    ответ — тоже разбор.
+    """
+    on = ctx.case.operation.on_date
+    number = child.number
+    ref = EvidenceRef(
+        f"notary:{ctx.ports.notary.name}",
+        sha256_json({"number": number, "notary": child.notary_reg_number, **answer.as_dict()}),
+        f"notary:{number}",
+        quote=answer.status.value,
+    )
+    refs = [child.ref("document"), ref]
+    entry = answer.entry_date
+    if answer.status is NotaryStatus.VALID:
+        text = (
+            f"МЧД {number}: {_FORM_TEXT['notarized']} (п. 3 ст. 187 ГК РФ), по реквизитам в МЧД; "
+            "сверено с реестром нотариальных действий, сведений об отмене нет"
+        )
+        return ctx.emit("R-SUB-010", E.INFO, text, refs)
+    if answer.status is NotaryStatus.REVOKED and entry is not None and entry < on:
+        text = (
+            f"МЧД {number} отменена по данным реестра нотариальных действий: сведения об отмене внесены "
+            f"{entry:%d.%m.%Y}, третьи лица считаются извещёнными с {entry + timedelta(days=1):%d.%m.%Y} "
+            "(п. 1 ст. 189 ГК РФ)"
+        )
+        return ctx.emit("R-SUB-010", E.REFUTES, text, refs)
+    if answer.status is NotaryStatus.REVOKED and entry == on:
+        why = (
+            f"сведения о нотариальной отмене внесены в реестр нотариальных действий в день операции {on:%d.%m.%Y}, "
+            "а третьи лица считаются извещёнными со следующего дня (п. 1 ст. 189 ГК РФ): знал ли банк об отмене "
+            "до операции, решает сотрудник"
+        )
+    elif answer.status is NotaryStatus.REVOKED and entry is not None:
+        why = (
+            f"сведения о нотариальной отмене внесены в реестр нотариальных действий {entry:%d.%m.%Y}, после даты "
+            f"операции {on:%d.%m.%Y}: действие на дату операции реестр не подтверждает"
+        )
+    elif answer.status is NotaryStatus.REVOKED:
+        why = (
+            "реестр нотариальных действий сообщил об отмене без даты внесения сведений: к дате операции отмену "
+            "не привязать (п. 1 ст. 189 ГК РФ)"
+        )
+    elif answer.status is NotaryStatus.NOT_FOUND:
+        why = (
+            f"в реестре нотариальных действий нет удостоверения этой МЧД нотариусом {child.notary_reg_number}: "
+            "подлинность удостоверения сотрудник сверяет у нотариуса"
+        )
+    else:
+        why = "ответ реестра нотариальных действий не распознан, сведения об удостоверении нужно перепроверить"
+    return ctx.emit("R-SUB-010", E.NEEDS_REVIEW, f"МЧД {number}: {why}", refs)
+
+
 @rule("R-SUB-010")
 def sub_form(ctx: RuleContext) -> list[Finding]:
     """П. 3 ст. 187 ГК РФ: доверенность в порядке передоверия удостоверяется нотариально.
@@ -1652,7 +1734,10 @@ def sub_form(ctx: RuleContext) -> list[Finding]:
     берётся из самой МЧД: в ветви ``Передов`` его задаёт элемент внутри ``ПередПолн``, иначе это представитель
     по родительской доверенности и его вид задаёт элемент внутри ``Пред``. Если оба источника есть и расходятся,
     вид не определяется.
-    Нотариальное удостоверение — элемент ``СвНотУд`` дочерней МЧД с реквизитами, обязательными по XSD.
+    Нотариальное удостоверение — элемент ``СвНотУд`` дочерней МЧД с реквизитами, обязательными по XSD. Его
+    сверяет реестр нотариальных действий (порт ``NotaryRegistryPort``) по номеру МЧД и регистрационному номеру
+    нотариуса, что значит ответ — в ``_notary_registry``. Реестр не ответил («не проверено») — справка по
+    реквизитам в МЧД, как до подключения порта.
     Со слов клиента вид передоверителя не принимается. Отметку ``subdelegation_forms`` = ``notarized``
     принимает только профиль demo: у неё нет документа-основания.
     """
@@ -1661,6 +1746,10 @@ def sub_form(ctx: RuleContext) -> list[Finding]:
     for _, parent, child in _pairs(ctx.chain):
         kind = _subdelegator_kind(parent, child)
         if child.notarized:
+            answer = ctx.notary(child)
+            if answer.status is not NotaryStatus.NOT_CHECKED:
+                out.append(_notary_registry(ctx, child, answer))
+                continue
             form = "notarized"
             source = "по реквизитам в МЧД; с реестром нотариальных действий не сверялось"
         elif kind in ("legal_entity", "branch"):

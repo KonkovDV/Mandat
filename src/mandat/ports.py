@@ -1,12 +1,13 @@
 """Порты к внешним системам банка и их заглушки для MVP.
 
 В пилоте заглушки меняются на адаптеры банка (реестр МЧД через узел распределённого
-реестра или оператора, ЕГРЮЛ через СМЭВ, проверка КЭП через сертифицированные СКЗИ),
-ядро при этом не меняется.
+реестра или оператора, ЕГРЮЛ через СМЭВ, проверка КЭП через сертифицированные СКЗИ,
+ЕФРСБ и реестр нотариальных действий ЕИС нотариата), ядро при этом не меняется.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -195,8 +196,101 @@ class FixtureBankruptcy:
         return status
 
 
+class NotaryStatus(StrEnum):
+    """Ответ реестра нотариальных действий об удостоверении МЧД. Что он значит для передоверия, решает R-SUB-010."""
+
+    VALID = "valid"  # удостоверение в реестре есть, сведений об отмене нет
+    REVOKED = "revoked"  # сведения о нотариальной отмене внесены в реестр; дата внесения — в ``NotaryAnswer``
+    NOT_FOUND = "not_found"  # удостоверения с такими реквизитами в реестре нет
+    NOT_CHECKED = "not_checked"
+    # Значение источника вне словаря или противоречивый ответ: это не «не проверено» и не «действует», решает человек.
+    UNRECOGNIZED = "unrecognized"
+
+
+@dataclass(frozen=True)
+class NotaryAnswer:
+    """Ответ реестра: статус и дата внесения сведений об отмене.
+
+    О нотариальной отмене третьи лица считаются извещёнными на следующий день после внесения сведений в реестр
+    (п. 1 ст. 189 ГК РФ), поэтому дата внесения — часть ответа. Реестр её не сообщил — она ``None`` и не выдумывается.
+    """
+
+    status: NotaryStatus
+    entry_date: date | None = None
+
+    def as_dict(self) -> dict[str, str | None]:
+        return {"status": self.status.value, "entry_date": self.entry_date.isoformat() if self.entry_date else None}
+
+
+class NotaryRegistryPort(Protocol):
+    """Реестр нотариальных действий ЕИС нотариата: удостоверение МЧД и его отмена (п. 3 ст. 187, п. 1 ст. 189 ГК РФ).
+
+    Запрос — по реквизитам, которые несёт сама МЧД: номер МЧД и регистрационный номер нотариуса из ``СвНотУд``
+    (``СвНотДейств/@РегНомНот``). Реестрового номера нотариального действия в XSD МЧД нет.
+    """
+
+    name: str
+
+    def status(self, number: str, notary: str) -> NotaryAnswer: ...
+
+
+class NotConnectedNotaryRegistry:
+    """Реестр нотариальных действий не подключён: на любой запрос ответ «не проверено»."""
+
+    name = "notary-not-connected"
+    is_stub = True
+
+    def status(self, number: str, notary: str) -> NotaryAnswer:
+        return NotaryAnswer(NotaryStatus.NOT_CHECKED)
+
+
+def _notary_key(value: object) -> str:
+    """Регистрационный номер нотариуса для сравнения: без пробелов и без учёта регистра."""
+    return re.sub(r"\s+", "", str(value)).casefold()
+
+
+class FixtureNotaryRegistry:
+    """Ответы реестра нотариальных действий из манифеста кейса (поле ``notary_registry``). ЕИС не опрашивается.
+
+    Нет записи по номеру МЧД — «не проверено», а не «действует». Если в записи указан нотариус (``notary``) и он
+    не тот, что в МЧД, реестр удостоверения с такими реквизитами не находит.
+    """
+
+    name = "fixture-notary"
+    is_stub = True
+
+    def __init__(self, entries: dict[str, str | dict[str, str]]):
+        self._entries = {normalize_poa_number(k) or "": v for k, v in entries.items()}
+
+    def status(self, number: str, notary: str) -> NotaryAnswer:
+        raw = self._entries.get(normalize_poa_number(number) or "")
+        if raw is None:
+            return NotaryAnswer(NotaryStatus.NOT_CHECKED)
+        entry = raw if isinstance(raw, dict) else {"status": raw}
+        bound = entry.get("notary")
+        if bound and _notary_key(bound) != _notary_key(notary):
+            return NotaryAnswer(NotaryStatus.NOT_FOUND)
+        try:
+            status = NotaryStatus(entry.get("status") or "")
+        except ValueError:
+            return NotaryAnswer(NotaryStatus.UNRECOGNIZED)
+        # Служебные значения порта не принимаются как сведения из источника.
+        if status in (NotaryStatus.NOT_CHECKED, NotaryStatus.UNRECOGNIZED):
+            return NotaryAnswer(NotaryStatus.UNRECOGNIZED)
+        raw_date = entry.get("entry_date")
+        try:
+            entry_date = date.fromisoformat(raw_date) if raw_date else None
+        except (TypeError, ValueError):
+            return NotaryAnswer(NotaryStatus.UNRECOGNIZED)
+        if entry_date is not None and status is not NotaryStatus.REVOKED:
+            # Дата внесения отмены при ответе «действует» или «не найдено» — противоречие в ответе.
+            return NotaryAnswer(NotaryStatus.UNRECOGNIZED)
+        return NotaryAnswer(status, entry_date)
+
+
 @dataclass(frozen=True)
 class Ports:
     registry: PoaRegistryPort
     signature: SignaturePort
     bankruptcy: BankruptcyPort = field(default_factory=NotConnectedBankruptcy)
+    notary: NotaryRegistryPort = field(default_factory=NotConnectedNotaryRegistry)
