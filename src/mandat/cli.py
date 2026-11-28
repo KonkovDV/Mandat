@@ -608,7 +608,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    options = server_options()
+    try:
+        options = server_options()
+    except ValueError as exc:
+        print(f"ошибка: {exc}", file=sys.stderr)
+        return 2
     if args.workers > 1:
         uvicorn.run(
             "mandat.api.app:create_app", factory=True, host=args.host, port=args.port, workers=args.workers, **options
@@ -626,9 +630,15 @@ def server_options() -> dict[str, Any]:
     ``limit_concurrency`` — сверх этого числа одновременных соединений uvicorn сразу отвечает 503, а не
     копит очередь до таймаутов; ``timeout_keep_alive`` закрывает простаивающие соединения; заголовок
     ``server`` не раскрывает сервер и его версию.
+
+    ``MANDAT_TRUSTED_PROXIES`` — адреса обратного прокси перед службой (nginx стенда — ``127.0.0.1``): только от них
+    адрес клиента берётся из ``X-Forwarded-For``. Без этого за прокси все клиенты — один адрес прокси, и лимиты по
+    адресу (новые сессии консоли, прогон корпуса, справка модели, ``MANDAT_API_RATE_PER_MIN``) общие на всех:
+    один клиент выбирал их за всех. Прокси обязан перезаписывать заголовок, а не дописывать к присланному клиентом.
     """
     raw = os.environ.get("MANDAT_API_MAX_CONCURRENCY", "").strip()
     limit = int(raw) if raw.isdigit() and int(raw) > 0 else 64
+    proxies = trusted_proxies()
     import importlib.util
 
     # uvloop и httptools — если установлены (extra api-fast): цикл событий и разбор HTTP на C, ответы те же.
@@ -637,13 +647,39 @@ def server_options() -> dict[str, Any]:
         "limit_concurrency": limit,
         "timeout_keep_alive": 5,
         "server_header": False,
-        "proxy_headers": False,
+        "proxy_headers": bool(proxies),
         # TCP_NODELAY и при --workers N: иначе +40 мс на запрос по keep-alive (api/nodelay.py).
         "http": f"mandat.api.nodelay:NoDelay{'HttpTools' if fast_http else 'H11'}Protocol",
     }
+    if proxies:
+        options["forwarded_allow_ips"] = proxies
     if importlib.util.find_spec("uvloop") is not None:
         options["loop"] = "uvloop"
     return options
+
+
+TRUSTED_PROXIES_ENV = "MANDAT_TRUSTED_PROXIES"
+
+
+def trusted_proxies() -> list[str]:
+    """Адреса и сети доверенного прокси из ``MANDAT_TRUSTED_PROXIES`` (через запятую). Пусто — заголовкам не верим.
+
+    ``*`` не принимается: тогда ``X-Forwarded-For`` писал бы любой клиент и выбирал себе адрес для лимитов.
+    """
+    import ipaddress
+
+    raw = os.environ.get(TRUSTED_PROXIES_ENV, "").strip()
+    out: list[str] = []
+    for item in (part.strip() for part in raw.split(",")):
+        if not item:
+            continue
+        try:
+            ipaddress.ip_network(item, strict=False)
+        except ValueError as exc:
+            problem = f"{TRUSTED_PROXIES_ENV}: адреса или сети IP через запятую, «{item[:40]}» не такой"
+            raise ValueError(problem) from exc
+        out.append(item)
+    return out
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:

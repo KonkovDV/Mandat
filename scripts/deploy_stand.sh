@@ -196,8 +196,9 @@ chown -R root:root "$APP"
 chown mandat:mandat "$STATE" "$BACKUPS" && chmod 700 "$STATE" "$BACKUPS"
 
 log "Настройки службы: $ENV_FILE"
+# В файле будут ключ модели и секрет шлюза: права 600 с момента создания, а не после того, как ключ записан.
 if [ ! -f "$ENV_FILE" ]; then
-  cat > "$ENV_FILE" <<ENV
+  (umask 077 && cat > "$ENV_FILE" <<ENV
 # Стенд «Мандата»: консоль сотрудника /console/ на вымышленных данных. В pilot и prod консоль не стартует.
 MANDAT_ENV=demo
 MANDAT_STAND=1
@@ -206,11 +207,17 @@ MANDAT_STAND=1
 MANDAT_STAND_SECURE_COOKIE=1
 MANDAT_STAND_DIR=$STATE
 MANDAT_API_JOURNAL=$STATE/journal.jsonl
-# За nginx адрес клиента для службы — 127.0.0.1: лимит по адресу держит nginx (limit_req).
+# Лимит запросов API по адресу держит nginx (limit_req). Адрес клиента служба берёт из X-Forwarded-For, который
+# nginx перезаписывает, и только от 127.0.0.1: лимиты консоли (сессии, прогон, модель) — по клиенту, а не общие.
 MANDAT_API_RATE_PER_MIN=0
+MANDAT_TRUSTED_PROXIES=127.0.0.1
 MANDAT_API_MAX_CONCURRENCY=64
 ENV
+  )
 fi
+chown root:root "$ENV_FILE" && chmod 600 "$ENV_FILE"
+# Стенд, выложенный раньше: без этой строки служба видела всех клиентов как 127.0.0.1 и делила их лимиты консоли.
+grep -q '^MANDAT_TRUSTED_PROXIES=' "$ENV_FILE" || echo "MANDAT_TRUSTED_PROXIES=127.0.0.1" >> "$ENV_FILE"
 if [ -n "$LLM_KEY" ]; then  # строки MANDAT_LLM_* заменяются целиком
   sed -i '/^MANDAT_LLM_/d' "$ENV_FILE"
   if [ "$LLM_KEY" != off ]; then
@@ -427,6 +434,9 @@ map \$mandat_gateway \$mandat_refused {
 }
 # Отказ без секрета пишется отдельно и с адресом соединения: X-Forwarded-For в таком запросе пишет кто угодно.
 log_format mandat_refused '\$realip_remote_addr - - [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_user_agent"';
+# Журнал доступа за шлюзом — combined и в конце X-Forwarded-For от шлюза: видно, чей адрес в цепочке последний (его
+# nginx берёт адресом клиента для лимитов и бана). Если там адреса шлюза, а не клиентов, real_ip настроен не на тот хоп.
+log_format mandat_gateway '\$remote_addr - \$remote_user [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_referer" "\$http_user_agent" "\$http_x_forwarded_for"';
 NGINX
   )
   chmod 600 "$GATEWAY_CONF"
@@ -445,7 +455,7 @@ NGINX
     set_real_ip_from ::/0;
     real_ip_header X-Forwarded-For;
     real_ip_recursive off;
-    access_log /var/log/nginx/access.log combined if=\$mandat_gateway;
+    access_log /var/log/nginx/access.log mandat_gateway if=\$mandat_gateway;
     access_log /var/log/nginx/mandat-stand-refused.log mandat_refused if=\$mandat_refused;
     # Бан fail2ban за шлюзом — запрет адреса клиента в самом nginx (iptables видит только адреса шлюза).
     include $BANNED_DIR/*.conf;
@@ -480,6 +490,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Robots-Tag "noindex, nofollow" always;$GATEWAY_SERVER
     proxy_set_header Host \$host;
+    # Адрес клиента для службы (MANDAT_TRUSTED_PROXIES=127.0.0.1): заголовок перезаписывается, присланный клиентом
+    # X-Forwarded-For дальше nginx не идёт. За шлюзом \$remote_addr — адрес после real_ip.
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header X-Forwarded-Proto \$scheme;
     proxy_http_version 1.1;
     proxy_read_timeout 60s;
 
