@@ -373,6 +373,13 @@ def gate_proof() -> dict[str, Any]:
         ("устав", "уверенность 0,2", quote, charter(_cand(quote, 0.2)), False),
         ("устав", "сумма не из цитаты", quote, charter({**_cand(quote, 0.9), "value": 900_000_000}), False),
         (
+            "устав",
+            "вид не из цитаты: совместная подпись по фразе о пороге",
+            quote,
+            charter({**_cand(quote, 0.9), "kind": "joint_signature", "value": None}),
+            False,
+        ),
+        (
             "пояснение",
             "«вправе подписать» при вердикте НА РАЗБОР",
             "Представитель вправе подписать платёж",
