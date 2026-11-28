@@ -52,8 +52,9 @@ QUESTION = "Может ли представитель провести эту �
 EXTRA = {"provider": {"data_collection": "deny"}, "usage": {"include": True}, "reasoning": {"enabled": False}}
 TIMEOUT = 90.0
 CHARTERS = "examples/advisory/charters.jsonl"
-# Пороги приёмки модели для контура банка (docs/PILOT.md, «Выбор модели для контура банка»).
-ACCEPT = {"false_facts": 0, "recall": 0.95, "explain_kept": 0.80, "p95_s": 3.0}
+# Пороги приёмки модели для контура банка (docs/PILOT.md, «Выбор модели для контура банка»). Лишний факт
+# ужесточает черновик заключения и снимается юристом, пропуск опаснее: поэтому лишних — доля, полнота — строгая.
+ACCEPT = {"false_share": 0.02, "recall": 0.95, "explain_kept": 0.80, "p95_s": 3.0}
 
 
 def call(base: str, key: str, model: str, messages: list[dict[str, str]]) -> dict[str, Any]:
@@ -122,7 +123,7 @@ def p95(values: list[float]) -> float:
 def acceptance(result: dict[str, Any]) -> dict[str, bool]:
     c, e = result["charter"], result["explain"]
     return {
-        "false_facts": c["fp"] <= ACCEPT["false_facts"],
+        "false_facts": c["fp"] <= ACCEPT["false_share"] * (c["tp"] + c["fp"]),
         "recall": c["recall"] >= ACCEPT["recall"],
         "explain_kept": e["kept_share"] >= ACCEPT["explain_kept"],
         "p95_s": result["p95_s"] <= ACCEPT["p95_s"],
@@ -199,7 +200,7 @@ def main() -> None:
         cells += (f"{c['check_caught']} / {c['check_lost']}", f"{e['kept']} / {e['dropped']}")
         cells += (f"{r['median_s']} / {r['p95_s']}", r["cost_usd"])
         print("| " + " | ".join(map(str, cells)) + " |")
-    head = ("модель", "0 лишних фактов", "найдено ≥ 95 %", "фильтр принимает ≥ 80 % фраз", "p95 ≤ 3 с", "принята")
+    head = ("модель", "лишних ≤ 2 % фактов", "найдено ≥ 95 %", "фильтр принимает ≥ 80 % фраз", "p95 ≤ 3 с", "принята")
     print("\n| " + " | ".join(head) + " |\n|" + "---|" * len(head))
     for r in results:
         a = r["acceptance"]

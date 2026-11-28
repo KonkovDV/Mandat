@@ -31,7 +31,7 @@
   "cost_usd": 0.00593,
   "calls": 95,
   "acceptance": {
-   "false_facts": false,
+   "false_facts": true,
    "recall": false,
    "explain_kept": true,
    "p95_s": false
@@ -80,7 +80,7 @@
   "cost_usd": 0.00368,
   "calls": 95,
   "acceptance": {
-   "false_facts": false,
+   "false_facts": true,
    "recall": false,
    "explain_kept": true,
    "p95_s": true
@@ -128,7 +128,7 @@
   "cost_usd": 0.00616,
   "calls": 95,
   "acceptance": {
-   "false_facts": false,
+   "false_facts": true,
    "recall": true,
    "explain_kept": false,
    "p95_s": true

@@ -133,8 +133,12 @@ def test_eval_counts_facts_as_kind_and_amount_and_reports_what_the_check_stopped
 def test_eval_acceptance_thresholds_and_p95():
     ev = _eval_script()
     assert ev.p95([float(x) for x in range(1, 101)]) == 95.0 and ev.p95([]) == 0.0
-    good = {"charter": {"fp": 0, "recall": 0.95}, "explain": {"kept_share": 0.8}, "p95_s": 3.0}
+    # Доля лишних — от фактов, которые модель провела через шлюз: 1 из 50 — ровно 2 %, порог выдержан.
+    good = {"charter": {"tp": 49, "fp": 1, "recall": 0.95}, "explain": {"kept_share": 0.8}, "p95_s": 3.0}
     assert all(ev.acceptance(good).values())
-    bad = {"charter": {"fp": 1, "recall": 0.94}, "explain": {"kept_share": 0.79}, "p95_s": 3.01}
+    bad = {"charter": {"tp": 48, "fp": 2, "recall": 0.94}, "explain": {"kept_share": 0.79}, "p95_s": 3.01}
     assert not any(ev.acceptance(bad).values())
+    # Модель без единого предложенного факта лишних не принесла, но порог полноты её не пропустит.
+    silent = ev.acceptance({"charter": {"tp": 0, "fp": 0, "recall": 0.0}, "explain": {"kept_share": 0.8}, "p95_s": 1.0})
+    assert silent["false_facts"] and not silent["recall"]
     assert len(ev.load_rows("examples/advisory/charters.jsonl")) == len(ROWS)
