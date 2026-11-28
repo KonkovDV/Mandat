@@ -29,6 +29,7 @@ REGEX_FUNCTIONS = {"compile", "match", "fullmatch", "search", "findall", "findit
 WIDER_IS_STRICTER = "свободный текст: шире — значит строже"
 # Модули, где весь поиск идёт по свободному тексту: цифры и буквы любой записи тоже должны находиться.
 FREE_TEXT_MODULES = {
+    "src/mandat/advisory/consistency.py": "сверка вида и суммы факта модели с цитатой устава: разбор свободного текста",
     "src/mandat/privacy/pii.py": "поиск и замена ПДн в тексте устава перед моделью: маскируется и номер из «٣» и «３»",
     "src/mandat/privacy/names.py": "поиск ФИО в тексте устава: граница слова по \\w",
     "src/mandat/privacy/unknown_names.py": "поиск незнакомых ФИО: класс букв [^\\W\\d_]",

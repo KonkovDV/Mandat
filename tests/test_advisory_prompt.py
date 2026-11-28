@@ -30,7 +30,10 @@ def test_prompt_defines_every_fact_kind_and_its_value():
 
 
 def test_quote_with_name_label_is_grounded_in_the_text_the_model_saw():
-    text = "Генеральный директор Петров Пётр Петрович вправе без одобрения совершать сделки на сумму до 500 000 рублей."
+    text = (
+        "Генеральный директор Петров Пётр Петрович вправе самостоятельно совершать сделки на сумму до 500 000 рублей; "
+        "сделки на большую сумму совершаются с одобрения общего собрания участников."
+    )
     seen = llm.charter_messages(text)[1]["content"]
     assert "Петров" not in seen
     quote = seen.split("\n")[1]

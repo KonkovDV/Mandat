@@ -506,6 +506,9 @@ def test_gate_rejects_planted_model_outputs_and_passes_honest_ones(app):
     reasons = {row["reason"] for row in proof["rows"] if not row["honest"]}
     assert {"цитата не найдена в документе", "язык разрешения шире вердикта"} <= reasons
     assert "число или дата не из процитированных фактов" in reasons
+    # Настоящая цитата с чужой суммой или чужим видом факта не проходит: шлюз суммы и сверка вида и суммы.
+    assert "суммы нет в цитате: сумма — слова модели, а не устава" in reasons
+    assert any(reason.startswith("сверка вида и суммы") for reason in reasons)
 
 
 def test_slow_model_falls_back_to_report_facts(app, monkeypatch):
