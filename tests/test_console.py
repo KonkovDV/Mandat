@@ -560,6 +560,19 @@ def test_lawyer_tab_registry_draft_approve_apply_and_revoke(app):
     assert client.post("/console/api/conclusions", json={"reading": "threshold", "basis": "порог"}).status_code == 429
 
 
+def test_lawyer_tab_acts_only_on_conclusions_of_its_own_session(app):
+    """Реестр стенда общий у всех сессий: другой посетитель не утверждает чужой черновик и не отзывает чужое."""
+    owner, stranger = _client(app), _client(app)
+    draft = owner.post("/console/api/conclusions", json={"reading": "no_restriction", "basis": "устав прочитан"})
+    cid = draft.json()["id"]
+    foreign = stranger.post(f"/console/api/conclusions/{cid}/approve", json={"expected_version": 1})
+    assert foreign.status_code == 404
+    assert owner.post(f"/console/api/conclusions/{cid}/approve", json={"expected_version": 1}).status_code == 200
+    revoke = {"expected_version": 2, "reason": "чужой отзыв"}
+    assert stranger.post(f"/console/api/conclusions/{cid}/revoke", json=revoke).status_code == 404
+    assert owner.get("/console/api/conclusions").json()["items"][0]["status"] == "approved"
+
+
 # --- «Аналитика» ----------------------------------------------------------------------------------------------------
 
 
