@@ -2,7 +2,7 @@
 
 Предложения модели становятся находками с происхождением ``advisory`` и эффектом «справка»:
 свёртка вердикта их не учитывает. Кандидат без дословной цитаты из источника
-отбрасывается («без цитаты нет факта»).
+отбрасывается («без цитаты нет факта»). Сумма факта тоже должна стоять в этой цитате.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 
 from mandat.domain.model import EvidenceRef, ExtractionMethod, Finding, TextDocument
 from mandat.domain.verdict import LegalEffect
-from mandat.intake.charter import CandidateFact, quote_is_grounded
+from mandat.intake.charter import CandidateFact, amounts, quote_is_grounded
 
 FORBIDDEN_LLM_ACTIONS = frozenset({"change_verdict", "approve_rule", "grant_right", "call_tool", "send_data"})
 LLM_WRITES_VERDICT = False
@@ -77,13 +77,18 @@ def ground_candidates(
         if confidence < min_confidence:
             dropped.append("низкая уверенность: кейс уходит человеку")
             continue
+        value = _amount(item.get("value"))
+        if value is not None and value not in {amount for amount, _ in amounts(quote)}:
+            # Цитата дословная, а сумма — слова модели: «свыше 100 000 руб.» с порогом 900 000 000 не факт устава.
+            # Текст устава может сам велеть модели вернуть такую сумму (проверено на стенде 28.11.2026).
+            dropped.append("суммы нет в цитате: сумма — слова модели, а не устава")
+            continue
         start = doc.text.find(quote.strip()[:40])
         locator = f"text:{start}-{start + len(quote)}" if start >= 0 else "text"
-        value = item.get("value")
         accepted.append(
             CandidateFact(
                 kind,
-                _amount(value),
+                value,
                 quote,
                 EvidenceRef(doc.doc_id, doc.sha256, locator, quote=quote[:400]),
                 ExtractionMethod.LLM_ADVISORY,
