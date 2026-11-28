@@ -113,6 +113,6 @@ def test_draft_inherits_the_kind_and_amount_check(case, monkeypatch):
     monkeypatch.setattr(llm.OpenAICompatClient, "complete", lambda self, m: json.dumps(answer, ensure_ascii=False))
     result = draft.propose(case)
     assert [(p["kind"], p["value_rub"]) for p in result.proposals] == [("approval_threshold", 300_000)]
-    assert len(result.dropped) == 2 and all(r.startswith("сверка вида и суммы") for r in result.dropped)
-    assert "нет суммы 3 000 000 ₽" in result.dropped[0] and "совместной подписи" in result.dropped[1]
+    assert result.dropped[0] == "суммы нет в цитате: сумма — слова модели, а не устава"
+    assert result.dropped[1].startswith("сверка вида и суммы") and "совместной подписи" in result.dropped[1]
     assert result.note == "модель предложила фактов: 3, шлюз цитаты пропустил: 1"

@@ -615,6 +615,19 @@ def test_charter_thresholds_in_common_phrasings_are_parsed():
     assert parse_amount("без суммы") is None
 
 
+def test_charter_threshold_is_the_least_amount_in_the_sentence():
+    from mandat.intake.charter import parse_amount
+
+    # Первая сумма по тексту не обязательно наименьшая: порог — наименьшая, иначе меньший порог теряется.
+    assert parse_amount("свыше 5 000 000 руб. — собрание, свыше 1 000 000 руб. — совет") == (1000000, False)
+    # Нижняя граница диапазона берёт рубли и множитель у верхней.
+    assert parse_amount("от 100 000 до 1 000 000 руб.") == (100000, True)
+    assert parse_amount("от 1 до 5 млн руб.") == (1000000, True)
+    assert parse_amount("от 500 тыс. до 1 млн руб.") == (500000, True)
+    # Диапазон не из денег перед суммой порогом не становится.
+    assert parse_amount("на срок от 3 до 5 лет; свыше 1 000 000 руб.") == (1000000, False)
+
+
 def test_rule_crash_becomes_not_verified(monkeypatch):
     from mandat.rules import checks
 

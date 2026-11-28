@@ -2,8 +2,8 @@
 
 Предложения модели становятся находками с происхождением ``advisory`` и эффектом «справка»:
 свёртка вердикта их не учитывает. Кандидат без дословной цитаты из источника
-отбрасывается («без цитаты нет факта»). Кандидат с цитатой, которая не выражает его вид или сумму,
-тоже отбрасывается: сверка вида и суммы (``consistency.check_quote``) идёт после шлюза цитаты, и
+отбрасывается («без цитаты нет факта»). Сумма факта тоже должна стоять в этой цитате, а сама цитата —
+выражать вид и сумму факта: сверка вида и суммы (``consistency.check_quote``) идёт после шлюза цитаты, и
 проект заключения юриста (``draft.py``) получает только сверенные факты.
 """
 
@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
-from mandat.advisory.consistency import FACT_KINDS, check_quote, confirmed_value, quote_context
+from mandat.advisory.consistency import FACT_KINDS, check_quote, quote_context, ruble_amounts
 from mandat.domain.model import EvidenceRef, ExtractionMethod, Finding, TextDocument
 from mandat.domain.verdict import LegalEffect
 from mandat.intake.charter import CandidateFact, quote_is_grounded
@@ -27,8 +28,9 @@ LLM_SELECTS_RULES = False
 class GateResult:
     accepted: tuple[CandidateFact, ...]
     dropped: tuple[str, ...]
-    # Факты с дословной цитатой и достаточной уверенностью, которые не прошли сверку вида и суммы. В работу они не
-    # идут; замер (scripts/eval_advisory.py) считает по ним, сколько неверных фактов остановила сверка.
+    # Факты с дословной цитатой и достаточной уверенностью, чьей суммы нет в цитате или которые не прошли сверку вида
+    # и суммы. В работу они не идут; замер (scripts/eval_advisory.py) считает по ним, сколько неверных фактов
+    # остановила сверка.
     mismatched: tuple[CandidateFact, ...] = ()
 
 
@@ -85,17 +87,24 @@ def ground_candidates(
         if confidence < min_confidence:
             dropped.append("низкая уверенность: кейс уходит человеку")
             continue
+        value = _amount(item.get("value"))
         start = doc.text.find(quote.strip()[:40])
         locator = f"text:{start}-{start + len(quote)}" if start >= 0 else "text"
-        value = _amount(item.get("value"))
         fact = CandidateFact(
             kind,
-            confirmed_value(kind, value, quote),
+            value,
             quote,
             EvidenceRef(doc.doc_id, doc.sha256, locator, quote=quote[:400]),
             ExtractionMethod.LLM_ADVISORY,
             confidence,
         )
+        if value is not None and Decimal(value) not in ruble_amounts(quote):
+            # Цитата дословная, а сумма — слова модели: «свыше 100 000 руб.» с порогом 900 000 000 не факт устава.
+            # Текст устава может сам велеть модели вернуть такую сумму (проверено на стенде 28.11.2026). Сумма
+            # прописью («десять миллионов рублей») и нижняя граница диапазона в цитате тоже считаются.
+            dropped.append("суммы нет в цитате: сумма — слова модели, а не устава")
+            mismatched.append(fact)
+            continue
         # Сверка вида и суммы: цитата должна сама выражать факт, а фраза, из которой она взята, — не быть командой.
         reason = check_quote(kind, value, quote, quote_context(quote, doc.text if in_doc else seen or ""))
         if reason is not None:

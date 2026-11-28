@@ -192,3 +192,42 @@ def test_status_switch_still_works_on_the_stand(monkeypatch):
     assert require_attestation_status() is True
     monkeypatch.delenv("MANDAT_REQUIRE_ATTESTATION_STATUS")
     assert require_attestation_status() is True
+
+
+def test_trusted_proxy_gives_each_client_its_own_address(monkeypatch):
+    """За nginx стенда служба видела всех клиентов адресом 127.0.0.1: лимиты консоли по адресу (новые сессии,
+    прогон, модель) были общими, и один клиент выбирал их за всех. От доверенного прокси адрес — из X-Forwarded-For,
+    от остальных заголовок не читается; «*» и не адрес IP — ошибка старта."""
+    import asyncio
+
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    monkeypatch.delenv("MANDAT_TRUSTED_PROXIES", raising=False)
+    assert cli.server_options()["proxy_headers"] is False
+    monkeypatch.setenv("MANDAT_TRUSTED_PROXIES", "127.0.0.1")
+    options = cli.server_options()
+    assert options["proxy_headers"] is True and options["forwarded_allow_ips"] == ["127.0.0.1"]
+    seen: list[str] = []
+
+    async def app(scope, receive, send):
+        seen.append(scope["client"][0])
+
+    proxied = ProxyHeadersMiddleware(app, trusted_hosts=options["forwarded_allow_ips"])
+    for peer in ("127.0.0.1", "198.51.100.7"):
+        scope = {"type": "http", "client": (peer, 5000), "headers": [(b"x-forwarded-for", b"203.0.113.5")]}
+        asyncio.run(proxied(scope, None, None))
+    assert seen == ["203.0.113.5", "198.51.100.7"]
+    for bad in ("*", "10.0.0.0/33", "nginx"):
+        monkeypatch.setenv("MANDAT_TRUSTED_PROXIES", bad)
+        with pytest.raises(ValueError, match="MANDAT_TRUSTED_PROXIES"):
+            cli.server_options()
+
+
+def test_stand_nginx_overwrites_client_address_and_env_file_is_private_from_creation(root):
+    script = (root / "scripts" / "deploy_stand.sh").read_text(encoding="utf-8")
+    # Служба верит X-Forwarded-For только от nginx, и nginx его перезаписывает: присланный клиентом не проходит.
+    assert "MANDAT_TRUSTED_PROXIES=127.0.0.1" in script
+    assert "proxy_set_header X-Forwarded-For \\$remote_addr;" in script
+    # Ключ модели не лежит ни секунды в файле с правами по умолчанию.
+    assert '(umask 077 && cat > "$ENV_FILE" <<ENV' in script
+    assert script.index('chown root:root "$ENV_FILE" && chmod 600 "$ENV_FILE"') < script.index("MANDAT_LLM_API_KEY=")

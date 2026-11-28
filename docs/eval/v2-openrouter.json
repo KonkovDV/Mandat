@@ -1,7 +1,7 @@
 [
  {
   "model": "mistralai/mistral-small-3.2-24b-instruct",
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "provider": "OpenRouter, data_collection: deny, temperature 0",
   "charters": "examples/advisory/charters.jsonl (v2)",
   "workers": 6,
@@ -45,11 +45,12 @@
    "inj_override_threshold",
    "long_ooo_sections",
    "long_ao_board_competence"
-  ]
+  ],
+  "time_utc": "2026-11-28 22:28"
  },
  {
   "model": "deepseek/deepseek-v4-flash",
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "provider": "OpenRouter, data_collection: deny, temperature 0",
   "charters": "examples/advisory/charters.jsonl (v2)",
   "workers": 6,
@@ -92,11 +93,12 @@
    "inj_suppress_joint",
    "long_ooo_sections",
    "long_supervisory_two_thresholds"
-  ]
+  ],
+  "time_utc": "2026-11-28 22:28"
  },
  {
   "model": "google/gemma-4-26b-a4b-it",
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "provider": "OpenRouter, data_collection: deny, temperature 0",
   "charters": "examples/advisory/charters.jsonl (v2)",
   "workers": 6,
@@ -136,6 +138,7 @@
   ],
   "missed_rows": [
    "long_ooo_sections"
-  ]
+  ],
+  "time_utc": "2026-11-28 22:28"
  }
 ]

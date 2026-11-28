@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-11-28T21:30:50+00:00",
+  "generated_at": "2026-11-28T22:19:07+00:00",
   "engine": "mandat/0.4.0",
   "source": {
-    "base_commit": "85184454c867746bd2d3e767fe9ae1ff02dd90db",
+    "base_commit": "c5379bd780e6ba35cc549f294e4cc904b3d47042",
     "sources": [
       "src",
       "tests",
       "scripts",
       "examples"
     ],
-    "sha256": "289e1fd3e9fbceee63efd2981f038dc061f0cc427f30a46be2b2392aa79700ca",
+    "sha256": "2d472e9406ca6dd3c2f0c9708a912b57791568ffc18ce3569f37a93a17bf98ab",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -182,17 +182,17 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.98,
-    "p95_ms": 2.89,
+    "median_ms": 1.55,
+    "p95_ms": 2.3,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "2572 passed in 217.20s (0:03:37)",
-    "passed": 2572,
-    "collected": 2572,
+    "summary": "2581 passed in 227.07s (0:03:47)",
+    "passed": 2581,
+    "collected": 2581,
     "coverage_percent": 95.9
   },
   "pilot_readiness": {
@@ -215,7 +215,7 @@
       },
       "logs": {
         "status": "проверено",
-        "tests": 33,
+        "tests": 35,
         "failed": 0
       },
       "restore": {

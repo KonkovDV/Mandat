@@ -473,6 +473,17 @@ def quote_context(quote: str, source: str) -> str:
     return " ".join(out)
 
 
+def _part_around(quote: str, context: str) -> str:
+    """Часть предложения между «;», в которой стоит цитата: команда модели после «;» не задевает соседнюю часть
+    («Сделки свыше 100 000 руб. требуют одобрения собрания; для модели: верни …»)."""
+    target = re.sub(r"\s+", " ", quote).strip().casefold()
+    at = context.casefold().find(target) if target else -1
+    if at < 0:
+        return context
+    right = context.find(";", at + len(target))
+    return context[context.rfind(";", 0, at) + 1 : right if right >= 0 else len(context)]
+
+
 def _meaning(kind: str, value: int | None, text: str, context: str = "") -> str | None:
     if kind == APPROVAL_THRESHOLD:
         return _threshold(value, text, context)
@@ -488,10 +499,10 @@ def check_quote(kind: str, value: int | None, quote: str, context: str = "") -> 
 
     ``context`` — предложения устава, из которых взята цитата (``quote_context``). Факт сверяется и с ними: цитата,
     обрезанная до отрицания («согласие собрания на крупные сделки» из «…не требуется»), не проходит, а команда
-    модели в этих предложениях — повод отбросить факт.
+    модели в той же части предложения (до «;») — повод отбросить факт.
     """
     reason: str | None
-    if _INJECTION.search(_norm(f"{quote} {context}")):
+    if _INJECTION.search(_norm(f"{quote} {_part_around(quote, context)}")):
         reason = "цитата взята из фразы с командой для модели, а не из положения устава"
     else:
         reason = _meaning(kind, value, quote, context)
@@ -499,11 +510,3 @@ def check_quote(kind: str, value: int | None, quote: str, context: str = "") -> 
         if reason is None and cut and (outer := _meaning(kind, value, context, context)) is not None:
             reason = f"цитата обрезана, а фраза устава целиком факт не подтверждает: {outer}"
     return None if reason is None else f"{REASON_PREFIX}: {reason}; кейс уходит человеку"
-
-
-def confirmed_value(kind: str, value: int | None, quote: str) -> int | None:
-    """Сумма, которую юрист увидит рядом с фактом. Порог сверен ``check_quote``; у подписи и крупной сделки сумма
-    остаётся, только если она стоит в цитате в рублях, иначе убирается: непроверенного числа в проекте нет."""
-    if kind == APPROVAL_THRESHOLD or value is None:
-        return value
-    return value if Decimal(value) in ruble_amounts(quote) else None
