@@ -40,6 +40,14 @@ _AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _MULTIPLIER = {"тыс": Decimal(1000), "млн": Decimal(1_000_000), "миллион": Decimal(1_000_000)}
+# Нижняя граница диапазона сразу перед суммой: «от 100 000 до », «от 1 до », «от 500 тыс. до ».
+_RANGE_LOW = re.compile(
+    r"(?<!\w)от[   ]+"
+    + _NUMBER.replace("?P<num>", "?P<low>")
+    + r"[   ]*(?P<low_mult>тыс[а-я]*\.?|млн\.?|миллион[а-я]*)?[   ]*(?:руб[а-я]*\.?|₽)?"
+    + r"[   ]*до[   ]+$",
+    re.IGNORECASE,
+)
 
 APPROVAL_STEMS = ("одобрен", "согласи", "согласован", "решени")
 RESTRICTION_STEMS = ("сделк", "сумм", "одобрен", "согласи", "решени", "совместн")
@@ -106,24 +114,56 @@ def _to_decimal(raw: str) -> Decimal | None:
         return None
 
 
-def parse_amount(text: str) -> tuple[int | Decimal, bool] | None:
-    """Порог суммы из предложения: значение и признак «включительно». Нет суммы в рублях — ``None``."""
-    match = _AMOUNT.search(text)
-    if not match:
-        return None
-    value = _to_decimal(match.group("num"))
+def _scaled(raw: str, mult: str | None) -> Decimal | None:
+    value = _to_decimal(raw)
     if value is None:
         return None
-    mult = (match.group("mult") or "").casefold()
+    word = (mult or "").casefold()
     for stem, factor in _MULTIPLIER.items():
-        if mult.startswith(stem):
+        if word.startswith(stem):
             value *= factor
-    before = text[max(0, match.start() - 20) : match.start()].casefold()
-    after = text[match.end() : match.end() + 20].casefold()
-    inclusive = any(p in before for p in INCLUSIVE_BEFORE) or any(p in after for p in INCLUSIVE_AFTER)
-    if not any(p in before for p in ("свыше", "более", "превыша", "больше")):
-        inclusive = True  # сравнения нет: считаем порог включительным, так строже
-    return (int(value) if value == value.to_integral_value() else value), inclusive
+    return value
+
+
+def _plain(value: Decimal) -> int | Decimal:
+    return int(value) if value == value.to_integral_value() else value
+
+
+def amounts(text: str) -> list[tuple[int | Decimal, bool]]:
+    """Все суммы в рублях из текста по порядку: значение и признак «включительно».
+
+    Нижняя граница диапазона «от 100 000 до 1 000 000 руб.» тоже сумма: рубли и множитель у неё общие с верхней.
+    """
+    out: list[tuple[int | Decimal, bool]] = []
+    for match in _AMOUNT.finditer(text):
+        mult = match.group("mult")
+        value = _scaled(match.group("num"), mult)
+        if value is None:
+            continue
+        low = _RANGE_LOW.search(text[max(0, match.start() - 80) : match.start()])
+        if low is not None and (bound := _scaled(low.group("low"), low.group("low_mult") or mult)) is not None:
+            out.append((_plain(bound), True))  # «от» — граница включительно
+        before = text[max(0, match.start() - 20) : match.start()].casefold()
+        after = text[match.end() : match.end() + 20].casefold()
+        inclusive = any(p in before for p in INCLUSIVE_BEFORE) or any(p in after for p in INCLUSIVE_AFTER)
+        if not any(p in before for p in ("свыше", "более", "превыша", "больше")):
+            inclusive = True  # сравнения нет: считаем порог включительным, так строже
+        out.append((_plain(value), inclusive))
+    return out
+
+
+def parse_amount(text: str) -> tuple[int | Decimal, bool] | None:
+    """Порог суммы из предложения: наименьшая сумма в рублях и признак «включительно». Нет суммы — ``None``.
+
+    В одном предложении бывает несколько порогов («свыше 5 000 000 руб. — собрание, свыше 1 000 000 руб. — совет»)
+    и диапазон («от 100 000 до 1 000 000 руб.»). Одобрения требует уже наименьшая сумма: первая по тексту
+    прятала меньший порог дальше в предложении, и операция между порогами проходила без разбора.
+    """
+    found = amounts(text)
+    if not found:
+        return None
+    least = min(value for value, _ in found)
+    return least, any(inclusive for value, inclusive in found if value == least)
 
 
 def _sentences(text: str) -> list[tuple[int, int, str]]:

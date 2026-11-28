@@ -576,6 +576,12 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if isinstance(version, bool) or not isinstance(version, int) or not isinstance(reason, str):
             raise ConsoleProblem(422, "нужны expected_version и reason")
         payload = {"expected_version": version, "reason": reason.strip()[:300]}
+        # Реестр стенда общий у всех сессий (один демо-клиент), но утверждать и отзывать сессия может только свои
+        # заключения: посетитель не отзывает чужое и не утверждает чужой черновик.
+        found = await api(session, "reviewer", "GET", f"/v1/conclusions/{conclusion_id}")
+        mine = {session.principal_name(name) for name in ("operator", "reviewer")}
+        if not found.ok or (found.json() or {}).get("author") not in mine:
+            raise ConsoleProblem(404, "заключение этой сессии не найдено")
         reply = await api(session, role, "POST", f"/v1/conclusions/{conclusion_id}/{action}", payload)
         if not reply.ok:
             return passthrough(reply)

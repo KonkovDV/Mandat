@@ -81,3 +81,20 @@ def test_events_that_do_not_parse_log_the_field_not_the_client_text(caplog, payl
     assert where in caplog.text
     for part in ("Иванова", "паспорт", "Петров", "Сидоров"):
         assert part not in caplog.text, part
+
+
+def test_client_text_cannot_start_a_new_server_log_record():
+    """Перевод строки в имени лишнего поля JSON или в пути начинал в журнале сервера запись, которую писал клиент."""
+    forged = "x\nrequest_id=forged status=200 path=/v1/cases cause=ok\r\x1b[2K \x85"
+    assert not any(ch in scrub(forged) for ch in "\n\r\x1b \x85")
+    assert "4111" not in scrub("карта 4111\n1111\n1111\n1111")
+
+
+def test_extra_field_with_line_break_is_logged_on_one_line(caplog):
+    client = TestClient(api.create_app(token=TOKEN, store=MemoryStore()), raise_server_exceptions=False)
+    body = {"reason": "основание", "x\nrequest_id=forged status=200": 1}
+    with caplog.at_level(logging.WARNING, "mandat.api"):
+        answer = client.post("/v1/cases/c/erase", json=body, headers={"Authorization": f"Bearer {TOKEN}"})
+    assert answer.status_code == 422
+    messages = [r.getMessage() for r in caplog.records if r.name == "mandat.api"]
+    assert messages and all("\n" not in m for m in messages)

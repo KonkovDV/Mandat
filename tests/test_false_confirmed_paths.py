@@ -180,3 +180,23 @@ def test_repeated_single_element_in_poa_is_not_read_silently(tag, attr, value):
     poa["content"] = xml[:end] + twin + xml[end:]
     report = verify_case(load_case_inline(m), profile="demo")
     assert report.verdict.value != "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "amount"),
+    [
+        # Первый порог по тексту выше суммы операции, второй ниже: одобрения требует уже второй.
+        (
+            "Сделки на сумму свыше 5 000 000 руб. требуют решения общего собрания, а свыше 1 000 000 руб. — "
+            "одобрения совета директоров.",
+            2_000_000,
+        ),
+        # Диапазон: рубли стоят только у верхней границы, а одобрения требует уже нижняя.
+        ("Сделки на сумму от 100 000 до 1 000 000 руб. требуют одобрения совета директоров.", 500_000),
+    ],
+)
+def test_lower_charter_threshold_later_in_the_sentence_is_not_lost(sentence, amount):
+    m = base()
+    doc(m, "charter")["content"] += " " + sentence
+    m["operation"]["amount_rub"] = amount
+    assert verdict(m) != "confirmed"
