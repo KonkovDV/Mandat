@@ -21,7 +21,7 @@ EFFECT = json.loads((ROOT / "src" / "mandat" / "data" / "effect_scenarios.json")
 SCENARIOS = range(len(VALUES["scenarios"]))
 
 # Банк России, операции без согласия у юрлиц: (операций, млн руб.) за I, II и III кварталы 2026 (M-07, M-15, M-52).
-CBR_QUARTERS = [(818, 573.0), (780, 831.4), (931, 695.1)]
+CBR_QUARTERS = [(818, 573.3), (780, 831.4), (931, 695.1)]
 
 
 def recompute(i: int) -> dict[str, float]:

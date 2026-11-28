@@ -15,8 +15,8 @@
 
 - `python -m pytest -q` — все автотесты проходят (`tests.passed` сверяется с `tests.collected`);
 - `python -m ruff check src tests scripts tools`, `python -m ruff format --check src tests scripts tools`, `python -m mypy` (каталог `src` из `pyproject.toml`), `python scripts/lint_claims.py`;
-- `mandat demo` — 14 демо-кейсов (`demo_cases`); `mandat journal-verify` проверяет целость журнала;
-- `mandat eval --per-defect 6` — ложных «подтверждено» 0 на 294 синтетических кейсах (`synthetic_corpus.false_confirmed`, `synthetic_corpus.cases`);
+- `mandat demo` — <!--ev:demo_cases.results|len-->14<!--/ev--> демо-кейсов (`demo_cases`); `mandat journal-verify` проверяет целость журнала;
+- `mandat eval --per-defect 6` — ложных «подтверждено» 0 на <!--ev:synthetic_corpus.cases-->294<!--/ev--> синтетических кейсах (`synthetic_corpus.false_confirmed`, `synthetic_corpus.cases`);
 - в отчётах demo есть находки о непроверенной подписи (R-SIG-001, «не проверено») и о принятой отметке об уставе (R-CHR-002); профиль указан в отчёте.
 
 Граница ступени: синтетика проверяет логику правил, точность на потоке банка измеряют следующие ступени.
@@ -25,7 +25,7 @@
 
 Нужно:
 
-- обезличенные пакеты прошлых проверок с решениями банка; объём — не меньше 139 кейсов на оценку полноты опровержений с точностью ±5 % (`evidence.json`, `n_for_recall_0_9_pm_0_05`);
+- обезличенные пакеты прошлых проверок с решениями банка; объём — не меньше <!--ev:synthetic_corpus.n_for_recall_0_9_pm_0_05-->139<!--/ev--> кейсов на оценку полноты опровержений с точностью ±5 % (`evidence.json`, `n_for_recall_0_9_pm_0_05`);
 - разметка двумя экспертами независимо, доля расхождений и порядок их разрешения;
 - отложенная выборка, которую не видели при настройке правил;
 - сравнение с базовым процессом: кто и за сколько решал тот же кейс без стенда;
