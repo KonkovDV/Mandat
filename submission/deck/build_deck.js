@@ -88,18 +88,29 @@ const ruNum = (n) => (Math.abs(n) < 10000 ? String(n) : n.toLocaleString("ru-RU"
 const FUZZ_TXT = ruNum(FUZZ);
 
 // ---------- ИИ (слайд 17): числа замера моделей — из docs/ADVISORY_MODELS.md, «на разбор» корпуса — из evidence.json ----------
+// Таблица открытых моделей (OpenRouter) даёт «ноль ложных фактов у всех открытых моделей», таблица стенда в Yandex Cloud —
+// карточку модели стенда: найденные ограничения устава, лишние факты и медиану ответа.
 const ADVISORY = (() => {
   const text = fs.readFileSync(path.join(ROOT, "docs", "ADVISORY_MODELS.md"), "utf8");
+  const section = (title) => text.split(/^## /m).find((s) => s.startsWith(`${title}\n`)) ?? "";
+  const rows = (body) => [...body.matchAll(/^\| `([^`]+)`[^|]*\| (\d+) \/ (\d+) \/ (\d+) \|(.*)$/gm)];
   const charter = text.match(/(\d+) из (\d+) вердиктов «на разбор» вызваны правилом R-CHR-002/);
-  const stand = text.match(/Стенд работает на `([^`]+)`/);
-  const passed = text.match(/доля принятых фраз пояснения — (\d+) % \((\d+) из (\d+)\)/);
-  const rows = [...text.matchAll(/^\| `([^`]+)`[^|]*\| (\d+) \/ (\d+) \/ (\d+) \|/gm)];
-  if (!charter || !stand || !passed || !rows.length) throw new Error("docs/ADVISORY_MODELS.md: не найдены числа замера для слайда 17");
+  const limits = text.match(/(\d+) ограничений, четыре фрагмента без ограничений/);
+  const stand = section("Выбор").match(/Стенд работает на `([^`]+)`/);
+  const open = rows(section("Открытые модели через OpenRouter"));
+  const yandex = rows(section("Стенд в Yandex Cloud: YandexGPT Pro 5.1"));
+  if (!charter || !limits || !stand || !open.length || !yandex.length) throw new Error("docs/ADVISORY_MODELS.md: не найдены числа замера для слайда 17");
   const review = N.expected.needs_review;
   if (Number(charter[2]) !== review) throw new Error(`docs/ADVISORY_MODELS.md: «на разбор» ${charter[2]}, а в evidence.json ${review}`);
-  if (!stand[1].includes("mistral-small-3.2")) throw new Error(`слайд 17 называет Mistral Small 3.2, а стенд работает на ${stand[1]}`);
-  if (rows.some((r) => r[3] !== "0")) throw new Error("docs/ADVISORY_MODELS.md: у модели в замере есть лишние факты, слайд 17 говорит «ноль»");
-  return { byCharter: Number(charter[1]), review, models: rows.length, passedPct: Number(passed[1]) };
+  if (!stand[1].endsWith("/yandexgpt-5.1/latest")) throw new Error(`слайд 17 называет YandexGPT Pro 5.1, а стенд работает на ${stand[1]}`);
+  if (open.some((r) => r[3] !== "0")) throw new Error("docs/ADVISORY_MODELS.md: у открытой модели в замере есть лишние факты, слайд 17 говорит «ноль»");
+  const own = yandex.find((r) => stand[1].endsWith(`/${r[1]}`));
+  const median = own && own[5].match(/\| (\d+,\d+) \|\s*$/);
+  if (!own || !median) throw new Error(`docs/ADVISORY_MODELS.md: в таблице стенда нет строки ${stand[1]} с медианой ответа`);
+  if (own[3] !== "0" || !own[5].startsWith(" 0 |")) throw new Error("docs/ADVISORY_MODELS.md: у модели стенда есть лишние факты, слайд 17 говорит «0 лишних фактов»");
+  const total = Number(own[2]) + Number(own[4]);
+  if (total !== Number(limits[1])) throw new Error(`docs/ADVISORY_MODELS.md: у модели стенда верно + пропущено = ${total}, а ограничений в эталоне ${limits[1]}`);
+  return { byCharter: Number(charter[1]), review, models: open.length, found: Number(own[2]), total, median: median[1] };
 })();
 const MODELS_WORD = { 3: "трёх", 4: "четырёх", 5: "пяти", 6: "шести", 7: "семи" }[ADVISORY.models] ?? String(ADVISORY.models);
 
@@ -1162,8 +1173,8 @@ const TERMINAL = {
 
   // ---------- 17. ИИ под контролем: три вопроса трека об ИИ ----------
   {
-    const s = slide("Контент", "Питч", "ИИ ПОД КОНТРОЛЕМ", `Модель разбирает текст устава, а вердикт выносят правила: у ${MODELS_WORD} моделей замера ноль ложных фактов`,
-      `Замер ${MODELS_WORD} моделей на фрагментах уставов и демо-кейсах — docs/ADVISORY_MODELS.md; корпус — прогон ${N.asOf}. Принципы — Кодекс этики в сфере ИИ на финансовом рынке (Банк России, № ИН-016-13/91 от 09.07.2025) и 243-ФЗ, ст. 5 и 13; риски модели — по OWASP Top 10 for LLM Applications 2025`);
+    const s = slide("Контент", "Питч", "ИИ ПОД КОНТРОЛЕМ", `Модель разбирает текст устава, а вердикт выносят правила: у ${MODELS_WORD} открытых моделей ноль ложных фактов`,
+      `Замер моделей на фрагментах уставов и демо-кейсах — docs/ADVISORY_MODELS.md; корпус — прогон ${N.asOf}. Принципы — Кодекс этики в сфере ИИ на финансовом рынке (Банк России, № ИН-016-13/91 от 09.07.2025) и 243-ФЗ, ст. 5 и 13; риски модели — по OWASP Top 10 for LLM Applications 2025`);
     const flow = [
       ["FileText", "Устав", "только строки о полномочиях"],
       ["Cpu", "Модель", "предлагает факт с дословной цитатой"],
@@ -1199,8 +1210,8 @@ const TERMINAL = {
     const answers = [
       ["Eye", "Что улучшает", `${ADVISORY.byCharter} из ${ADVISORY.review}`, "вердиктов «на разбор» в корпусе дало правило R‑CHR‑002 «шаблоны не классифицировали устав». Модель читает этот текст: порог одобрения, совместная подпись, крупная сделка"],
       ["Fingerprint", "На каких данных", "строки устава", `только предложения о полномочиях и факты отчёта. ФИО, ИНН, паспорт и реквизиты заменены метками до отправки — пример на слайде ${P.data}`],
-      ["ShieldCheck", "Контроль качества", "0 ложных фактов", `у всех ${MODELS_WORD} моделей замера. Шлюз отбрасывает факт без дословной цитаты из устава, фильтр — фразу пояснения без опоры на факт отчёта. Тест следит, что вердикт модель не меняет`],
-      ["Cpu", "Модель стенда", "Mistral Small 3.2", `открытые веса под Apache-2.0: в пилоте банк ставит её на свою видеокарту в контуре. ${ADVISORY.passedPct} % фраз пояснения проходят фильтр. Без модели продукт работает полностью`],
+      ["ShieldCheck", "Контроль качества", "0 ложных фактов", `у ${MODELS_WORD} открытых моделей и модели стенда. Шлюз отбрасывает факт без дословной цитаты, фильтр — фразу пояснения без опоры на факт отчёта. Тест следит, что вердикт модель не меняет`],
+      ["Cpu", "Модель стенда", "YandexGPT Pro 5.1", `российская модель в Yandex Cloud: ${ADVISORY.found} из ${ADVISORY.total} ограничений устава, 0 лишних фактов, медиана ответа ${ADVISORY.median} с. В пилоте банк ставит у себя открытую Mistral Small 3.2. Без модели продукт работает полностью`],
     ];
     answers.forEach(([ic, head, fact, t], i) => {
       const x = L + i * (pw + GAP), hl = i === 3;
@@ -1210,7 +1221,7 @@ const TERMINAL = {
       T(s, fact, x + 0.2, py + 0.7, pw - 0.36, 0.44, { size: 18, bold: true, color: hl ? HEX.accent2 : i === 2 ? ST.ok.text : C.accent1, valign: "middle", font: DISPLAY });
       T(s, t, x + 0.2, py + 1.2, pw - 0.38, ph - 1.26, { size: 11, color: hl ? TINT.ice : C.text1 });
     });
-    s.addNotes(`[3:20–3:36] ИИ закрывает узкое место — текст устава: от него ${ADVISORY.byCharter} из ${ADVISORY.review} разборов. Модель видит только строки о полномочиях, ФИО — метками. Факт без дословной цитаты отбрасывается: у ${MODELS_WORD} моделей ноль ложных фактов. Модель стенда — открытая Mistral Small 3.2, в пилоте банк ставит её у себя.`);
+    s.addNotes(`[3:20–3:36] ИИ разбирает текст устава: от него ${ADVISORY.byCharter} из ${ADVISORY.review} разборов. Модель видит только строки о полномочиях, ФИО — метками. Факт без дословной цитаты отбрасывается. На стенде — российская YandexGPT Pro 5.1: ${ADVISORY.found} из ${ADVISORY.total} ограничений, ноль ложных фактов. В пилоте банк ставит открытую модель у себя.`);
   }
 
   // ---------- 18. Защита данных: фокус спринта 2 ----------

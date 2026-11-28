@@ -3,9 +3,13 @@
 # nginx с HTTPS (Let's Encrypt), HSTS, лимиты частоты, запрет индексации. Консоль сотрудника — /console/.
 # Запуск от root из папки проекта (клон репозитория):
 #   bash scripts/deploy_stand.sh stand.example.ru
-# Модель-советник через OpenRouter: ключ передаётся переменной окружения запуска и попадает только в
-# /etc/mandat-stand.env (права 600), в репозиторий и журнал выкладки — никогда:
+# Модель-советник: ключ передаётся переменной окружения запуска и попадает только в
+# /etc/mandat-stand.env (права 600), в репозиторий и журнал выкладки — никогда. По умолчанию — OpenRouter:
 #   MANDAT_STAND_LLM_KEY=sk-or-... bash scripts/deploy_stand.sh stand.example.ru
+# Сервер в России (OpenRouter отвечает ему 403) — YandexGPT Pro 5.1 через Yandex AI Studio, хост берётся из адреса:
+#   MANDAT_STAND_LLM_KEY=<ключ API AI Studio> MANDAT_STAND_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 \
+#   MANDAT_STAND_LLM_MODEL='gpt://<каталог>/yandexgpt-5.1/latest' MANDAT_STAND_LLM_EXTRA='{}' \
+#   bash scripts/deploy_stand.sh stand.example.ru
 # MANDAT_STAND_LLM_KEY=off снимает модель. Повторный запуск обновляет код и перезапускает службу; настройки в
 # /etc/mandat-stand.env сохраняются. Откат на предыдущую выкладку: bash scripts/deploy_stand.sh rollback
 # Эксплуатация: часовой пояс Москвы, swap на машине меньше 2 ГБ, потолок журнала systemd, сторож здоровья службы,
@@ -24,8 +28,15 @@ PORT=${MANDAT_STAND_PORT:-8000}
 LLM_KEY=${MANDAT_STAND_LLM_KEY:-}
 LLM_MODEL=${MANDAT_STAND_LLM_MODEL:-mistralai/mistral-small-3.2-24b-instruct}
 LLM_BUDGET=${MANDAT_STAND_LLM_BUDGET:-1}
+# Провайдер модели: адрес OpenAI-совместимого API, разрешённые хосты (по умолчанию — хост из адреса) и доп. поля.
+LLM_BASE_URL=${MANDAT_STAND_LLM_BASE_URL:-https://openrouter.ai/api/v1}
+LLM_HOST=${LLM_BASE_URL#*://}; LLM_HOST=${LLM_HOST%%/*}; LLM_HOST=${LLM_HOST##*@}; LLM_HOST=${LLM_HOST%%:*}
+LLM_HOST=${LLM_HOST,,}
+LLM_HOSTS=${MANDAT_STAND_LLM_HOSTS:-$LLM_HOST}; LLM_HOSTS=${LLM_HOSTS,,}
 # OpenRouter: только провайдеры без хранения запросов и стоимость вызова в ответе (её считает дневной бюджет).
-LLM_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'
+# Yandex AI Studio поля OpenRouter не нужны: MANDAT_STAND_LLM_EXTRA='{}'.
+OPENROUTER_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'
+LLM_EXTRA=${MANDAT_STAND_LLM_EXTRA:-$OPENROUTER_EXTRA}
 EMAIL=${MANDAT_STAND_EMAIL:-}
 SWAP_MB=${MANDAT_STAND_SWAP_MB:-1024}
 FAIL2BAN=${MANDAT_STAND_FAIL2BAN:-1}
@@ -38,6 +49,10 @@ log() { printf '\n== %s\n' "$*"; }
 die() { printf 'ошибка: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'предупреждение: %s\n' "$*" >&2; }
 [ "$(id -u)" = 0 ] || die "запустите от root"
+case "$LLM_BASE_URL" in https://?*) ;; *) die "MANDAT_STAND_LLM_BASE_URL: нужен адрес https://…" ;; esac
+case "$LLM_HOSTS" in ''|*[!A-Za-z0-9.,-]*) die "MANDAT_STAND_LLM_HOSTS: только имена хостов через запятую, без схемы и пробелов" ;; esac
+case ",$LLM_HOSTS," in *",$LLM_HOST,"*) ;; *) die "MANDAT_STAND_LLM_HOSTS не содержит $LLM_HOST — хост из MANDAT_STAND_LLM_BASE_URL" ;; esac
+case "$LLM_EXTRA" in *"'"* | *$'\n'*) die "MANDAT_STAND_LLM_EXTRA: JSON в одну строку, без одинарных кавычек" ;; '{'*'}') ;; *) die "MANDAT_STAND_LLM_EXTRA: нужен JSON-объект, например '{}'" ;; esac
 
 python_bin() {
   for candidate in python3.13 python3.12 python3.11 python3; do
@@ -196,17 +211,21 @@ if [ -n "$LLM_KEY" ]; then  # строки MANDAT_LLM_* заменяются ц�
   sed -i '/^MANDAT_LLM_/d' "$ENV_FILE"
   if [ "$LLM_KEY" != off ]; then
     {
-      echo "MANDAT_LLM_BASE_URL=https://openrouter.ai/api/v1"
+      echo "MANDAT_LLM_BASE_URL=$LLM_BASE_URL"
       echo "MANDAT_LLM_MODEL=$LLM_MODEL"
       echo "MANDAT_LLM_API_KEY=$LLM_KEY"
-      echo "MANDAT_LLM_ALLOWED_HOSTS=openrouter.ai"
+      echo "MANDAT_LLM_ALLOWED_HOSTS=$LLM_HOSTS"
       echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'"
       echo "MANDAT_LLM_BUDGET_USD_PER_DAY=$LLM_BUDGET"
     } >> "$ENV_FILE"
   fi
 elif grep -q '^MANDAT_LLM_API_KEY=' "$ENV_FILE"; then
-  # Модель уже подключена: недостающие настройки дописываются, ключ и выбор модели остаются.
-  grep -q '^MANDAT_LLM_EXTRA=' "$ENV_FILE" || echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'" >> "$ENV_FILE"
+  # Модель уже подключена: недостающие настройки дописываются, адрес, ключ и выбор модели остаются. Поля OpenRouter
+  # дописываются только модели OpenRouter: YandexGPT и модель банка без строки MANDAT_LLM_EXTRA работают с '{}'.
+  if ! grep -q '^MANDAT_LLM_EXTRA=' "$ENV_FILE" \
+    && { [ -n "${MANDAT_STAND_LLM_EXTRA:-}" ] || grep -q '^MANDAT_LLM_BASE_URL=https://openrouter\.ai/' "$ENV_FILE"; }; then
+    echo "MANDAT_LLM_EXTRA='$LLM_EXTRA'" >> "$ENV_FILE"
+  fi
   grep -q '^MANDAT_LLM_BUDGET_USD_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_USD_PER_DAY=$LLM_BUDGET" >> "$ENV_FILE"
 fi
 if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси перед стендом (API Gateway), через запятую

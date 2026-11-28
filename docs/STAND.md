@@ -2,13 +2,15 @@
 
 Консоль сотрудника банка на `/console/` поверх HTTP API «Мандата». Жюри проходит путь банка за пять минут: проверка полномочия с доказательством, пояснение консультанта, очередь юриста со сроками, допуск платежа в ДБО и остановка захвата, прогон кейсов с нулём ложных «ПОДТВЕРЖДЕНО». Данные вымышленные, профиль `demo`.
 
+Живой стенд: [консоль сотрудника](https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/) по HTTPS через API Gateway Yandex Cloud ([как устроено](#https-через-api-gateway-yandex-cloud)); машину в Yandex Cloud развернул `scripts/deploy_stand.sh`. Консультант работает на YandexGPT Pro 5.1 через Yandex AI Studio ([модель консультанта](#модель-консультанта)).
+
 Консоль включается флагом `MANDAT_STAND=1` и работает только в режимах `demo`, `dev`, `test`: в `pilot` и `prod` сервис с этим флагом не стартует. Каждая сессия браузера получает свои учётные записи API — оператор, юрист (`reviewer` со специализацией `lawyer`) и система ДБО (`dbo`); токены остаются на сервере, кейсы одной сессии другой не видны, прав администратора и удаления у консоли нет.
 
 ## Что нужно
 
 - Сервер Ubuntu 22.04 или 24.04, доступ root, открытые порты 80 и 443.
 - Домен, запись A которого указывает на сервер: без неё сертификат Let's Encrypt не выпустится и стенд останется на HTTP.
-- Для модели-советника — ключ OpenRouter. Без ключа консультант отвечает по фактам отчёта и разбору устава.
+- Для модели-советника — ключ API Yandex AI Studio, если сервер в России, или ключ OpenRouter для сервера за её пределами. Без ключа консультант отвечает по фактам отчёта и разбору устава.
 
 ## Одна команда
 
@@ -19,15 +21,40 @@ bash scripts/deploy_stand.sh stand.example.ru
 
 Скрипт ставит Python 3.11+ и зависимости из lock-файлов с хешами, заводит пользователя `mandat` и службу `mandat-stand` с перезапуском, пишет `/etc/mandat-stand.env`, настраивает nginx и выпускает сертификат. Он же готовит сервер к работе без присмотра — это раздел «Эксплуатация» ниже. В конце он сам проверяет стенд — здоровье, страницу, демо-кейс, удостоверение и допуск платежа, отказ HEAD на маршруте с действием, заголовок HSTS — и печатает адрес. Повторный запуск обновляет код и перезапускает службу; настройки в `/etc/mandat-stand.env` сохраняются.
 
-Модель-советник через OpenRouter: ключ передаётся переменной окружения запуска и попадает только в `/etc/mandat-stand.env` с правами 600.
+Модель-советник: ключ передаётся переменной окружения запуска и попадает только в `/etc/mandat-stand.env` с правами 600. По умолчанию — OpenRouter:
 
 ```bash
 MANDAT_STAND_LLM_KEY=<ключ OpenRouter> bash scripts/deploy_stand.sh stand.example.ru
 ```
 
-Скрипт записывает `MANDAT_LLM_BASE_URL=https://openrouter.ai/api/v1`, `MANDAT_LLM_ALLOWED_HOSTS=openrouter.ai`, `MANDAT_LLM_MODEL`, ключ, `MANDAT_LLM_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'` (только провайдеры без хранения запросов и стоимость вызова в ответе) и `MANDAT_LLM_BUDGET_USD_PER_DAY` — потолок расхода за день, 1 $ по умолчанию, другой — `MANDAT_STAND_LLM_BUDGET`. Модель по умолчанию — `mistralai/mistral-small-3.2-24b-instruct`: открытые веса под Apache 2.0, ту же модель банк запускает на своём GPU. Быстрее и дешевле через API — `MANDAT_STAND_LLM_MODEL=deepseek/deepseek-v4-flash`. Почему выбрана эта модель — в [замере моделей](ADVISORY_MODELS.md). `MANDAT_STAND_LLM_KEY=off` снимает модель; повторный запуск без ключа дописывает недостающие `MANDAT_LLM_EXTRA` и бюджет, ключ и модель не трогает. В модель уходят только строки устава о полномочиях, ФИО и реквизиты заменены метками; её ответ — справка, вердикт не меняет.
+Скрипт записывает `MANDAT_LLM_BASE_URL`, `MANDAT_LLM_ALLOWED_HOSTS`, `MANDAT_LLM_MODEL`, ключ, `MANDAT_LLM_EXTRA` и `MANDAT_LLM_BUDGET_USD_PER_DAY` — потолок расхода за день, 1 $ по умолчанию, другой — `MANDAT_STAND_LLM_BUDGET`. Без других настроек это OpenRouter: адрес `https://openrouter.ai/api/v1`, хост `openrouter.ai`, `MANDAT_LLM_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'` (только провайдеры без хранения запросов и стоимость вызова в ответе) и модель `mistralai/mistral-small-3.2-24b-instruct` с открытыми весами под Apache 2.0 — ту же модель банк запускает на своём GPU. Быстрее и дешевле через OpenRouter — `MANDAT_STAND_LLM_MODEL=deepseek/deepseek-v4-flash`. Другого провайдера задают `MANDAT_STAND_LLM_BASE_URL`, `MANDAT_STAND_LLM_HOSTS` (по умолчанию — хост из адреса) и `MANDAT_STAND_LLM_EXTRA`: так стенд в России подключает YandexGPT ([модель консультанта](#модель-консультанта)). Как выбирали модели — в [замере моделей](ADVISORY_MODELS.md). `MANDAT_STAND_LLM_KEY=off` снимает модель; повторный запуск без ключа адрес, ключ, модель и хосты не трогает, а дописывает только недостающий бюджет и, если модель подключена через OpenRouter, его поля `MANDAT_LLM_EXTRA`: YandexGPT без этой строки работает с `{}`. В модель уходят только строки устава о полномочиях, ФИО и реквизиты заменены метками; её ответ — справка, вердикт не меняет.
 
 Ещё переменные запуска: `MANDAT_STAND_EMAIL` — почта для Let's Encrypt, `MANDAT_STAND_PORT` — порт службы (8000), `MANDAT_STAND_SWAP_MB` — размер swap-файла (1024), `MANDAT_STAND_FAIL2BAN=0` — без fail2ban, `MANDAT_STAND_FAIL2BAN_IGNORE` — адреса и сети, которые fail2ban не банит (свой адрес, NAT жюри).
+
+## Модель консультанта
+
+Живой стенд стоит в Yandex Cloud, и консультант работает на YandexGPT Pro 5.1 через Yandex AI Studio: модель российская, запросы к ней остаются в России. OpenRouter на запросы с российских серверов отвечает 403 «Access denied by security policy», поэтому стенд в России ходит к модели через AI Studio, а OpenRouter остаётся каналом замера открытых моделей. В замере на сервере стенда YandexGPT Pro 5.1 нашла 17 из 17 ограничений устава без лишних фактов, медиана ответа — 0,64 с ([замер](ADVISORY_MODELS.md#стенд-в-yandex-cloud-yandexgpt-pro-51)).
+
+Выкладка с YandexGPT Pro 5.1: ключ API AI Studio, адрес и модель с каталогом Yandex Cloud, без полей OpenRouter. Хост `ai.api.cloud.yandex.net` скрипт берёт из адреса.
+
+```bash
+MANDAT_STAND_LLM_KEY=<ключ API Yandex AI Studio> MANDAT_STAND_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 \
+  MANDAT_STAND_LLM_MODEL='gpt://<каталог>/yandexgpt-5.1/latest' MANDAT_STAND_LLM_EXTRA='{}' \
+  bash scripts/deploy_stand.sh stand.example.ru
+```
+
+В `/etc/mandat-stand.env` попадают строки:
+
+```bash
+MANDAT_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1
+MANDAT_LLM_MODEL=gpt://<каталог>/yandexgpt-5.1/latest
+MANDAT_LLM_API_KEY=<ключ API Yandex AI Studio>
+MANDAT_LLM_ALLOWED_HOSTS=ai.api.cloud.yandex.net
+MANDAT_LLM_EXTRA='{}'
+MANDAT_LLM_BUDGET_USD_PER_DAY=1
+```
+
+Работающий стенд переключается и без выкладки: заменить эти строки в `/etc/mandat-stand.env` и выполнить `systemctl restart mandat-stand`. Обратно на OpenRouter — запуск с ключом OpenRouter без `MANDAT_STAND_LLM_BASE_URL` и `MANDAT_STAND_LLM_EXTRA`: строки `MANDAT_LLM_*` заменяются целиком. Стоимость вызова AI Studio в ответе не присылает, поэтому дневной бюджет на YandexGPT не срабатывает: цену считает биллинг Yandex Cloud.
 
 ## Проверка
 
@@ -45,7 +72,7 @@ journalctl -u mandat-stand -n 50             # журнал службы
 
 - **Кэш.** Ответ модели, который шлюз принял целиком (все факты с дословной цитатой или пустой список), хранится в памяти по SHA-256 обезличенного запроса и модели: 256 записей, сутки. Тот же устав второй раз модель не читает — демо-кейсы повторяются, это главная экономия. Ответ не JSON, с отброшенным фактом или ошибка в кэш не попадают.
 - **Предохранитель.** Три неудачи подряд — сеть, тайм-аут, ответ не JSON, ни одного принятого факта, ответ позже 8 секунд — и модель на паузе 120 секунд: пояснение сразу собирается из фактов отчёта, без ожидания. Затем один пробный вызов решает, вернуть ли модель.
-- **Дневной бюджет.** Стоимость каждого вызова берётся из `usage.cost` ответа OpenRouter. Когда расход за день по Москве доходит до потолка, модель выключена до 00:00 МСК, и консоль пишет, что ответ дают только правила. Принятые ответы из кэша при этом показываются: они ничего не стоят.
+- **Дневной бюджет.** Стоимость каждого вызова берётся из `usage.cost` ответа OpenRouter. Когда расход за день по Москве доходит до потолка, модель выключена до 00:00 МСК, и консоль пишет, что ответ дают только правила. Принятые ответы из кэша при этом показываются: они ничего не стоят. Yandex AI Studio стоимость в ответе не присылает: на YandexGPT расход считает биллинг Yandex Cloud, а не бюджет стенда.
 - **Счётчики.** Вызовы, неудачи, открытия предохранителя, попадания в кэш, токены, расход за день и остаток бюджета видны в блоке «Расход модели» на вкладке «Прогон» и в `/health` (ключ `model`). Ключа, текста запросов и ПДн там нет.
 
 Пороги — в `/etc/mandat-stand.env`: `MANDAT_LLM_BREAKER_FAILURES` (3), `MANDAT_LLM_BREAKER_SECONDS` (120), `MANDAT_LLM_BUDGET_USD_PER_DAY` (1, `0` выключает модель), `MANDAT_LLM_CACHE_ENTRIES` (256, `0` выключает кэш), `MANDAT_LLM_CACHE_SECONDS` (86400); после правки — `systemctl restart mandat-stand`. Счётчики, расход дня и кэш живут в памяти службы и обнуляются при перезапуске. Жёсткий потолок денег — лимит ключа в кабинете OpenRouter: задайте его при выпуске ключа.
