@@ -15,8 +15,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from conftest import random_key
-from test_authzen import AUDIENCE, HEADERS, REP_INN, Issuer, _client, _evaluation, _nonce
+from conftest import arabic_digits, fullwidth_digits, random_key
+from test_authzen import AUDIENCE, HEADERS, ORG_INN, REP_INN, Issuer, _client, _evaluation, _nonce, _today
 
 from mandat import cli, mcp
 from mandat.api import authzen
@@ -193,7 +193,16 @@ def test_malformed_admission_request_is_a_tool_error_and_spends_no_nonce(tmp_pat
     nonce = _nonce("spoil")
     credential = issuer.issue(nonce)
     sess = session(tmp_path, issuer)
-    for spoil in ({"subject": ["x"]}, {"subject": {"type": "representative", "id": 7}}, {"context": "x"}):
+    spoils = (
+        {"subject": ["x"]},
+        {"subject": {"type": "representative", "id": 7}},
+        {"context": "x"},
+        # Цифры не ASCII: ИНН и день из «３» и «٣» — ошибка запроса, а не отказ после сверки с удостоверением.
+        {"subject": {"type": "representative", "id": fullwidth_digits(REP_INN)}},
+        {"resource": {"type": "organization", "id": arabic_digits(ORG_INN)}},
+        {"action": {"name": "PAYMENT_SIGN", "properties": {"operation_date": arabic_digits(_today())}}},
+    )
+    for spoil in spoils:
         result = call(sess, "admit_operation", {**_evaluation(credential, nonce), **spoil})
         assert result["isError"] is True and authzen.BAD_REQUEST in text(result)
     assert call(sess, "admit_operation", _evaluation(credential, nonce))["structuredContent"]["decision"] is True

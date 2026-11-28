@@ -9,7 +9,7 @@ import re
 import threading
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, arabic_digits, fullwidth_digits
 from fastapi.testclient import TestClient
 
 from mandat import cli
@@ -258,6 +258,16 @@ def test_check_tab_demo_and_upload_with_evidence_and_report(app):
         ({"registry_status": "maybe"}, "реестре"),
         ({"charter": 5}, "строкой"),
         ({"requester": None}, "заявитель"),
+        # Цифры не ASCII: «３» и «٣» отвергает форма загрузки, а не загрузчик кейса после неё.
+        ({"operation": {"code": "PAYMENT_SIGN", "date": fullwidth_digits("2026-10-20")}}, "ГГГГ"),
+        ({"operation": {"code": "PAYMENT_SIGN", "date": arabic_digits("2026-10-20")}}, "ГГГГ"),
+        ({"requester": {"full_name": "А", "inn": fullwidth_digits("777588807322")}}, "ИНН"),
+        ({"requester": {"full_name": "А", "inn": arabic_digits("777588807322")}}, "ИНН"),
+        (
+            {"requester": {"full_name": "А", "inn": "777588807322", "snils": fullwidth_digits("112-233-445 95")}},
+            "СНИЛС",
+        ),
+        ({"requester": {"full_name": "А", "inn": "777588807322", "snils": arabic_digits("112-233-445 95")}}, "СНИЛС"),
     ],
 )
 def test_upload_errors_are_named(change, message):

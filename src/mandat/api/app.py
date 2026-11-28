@@ -56,6 +56,7 @@ from mandat.audit import journal
 from mandat.audit.attestation import NONCE_MIN_CHARS
 from mandat.domain.conclusion import ID as CONCLUSION_ID
 from mandat.domain.conclusion import Conclusion, ogrn_ok
+from mandat.domain.identifiers import ascii_digits
 from mandat.intake.case_loader import CaseError, load_case_inline
 from mandat.report.html import render
 from mandat.review import conclusions as lifecycle
@@ -102,6 +103,7 @@ REQUEST_ID_HEADER = b"x-request-id"
 # Раньше маска ловила только сплошные цифры, и номер по группам уходил в журнал сервера как есть.
 # PCI DSS 4.0, требование 3.5.1: номер карты нечитаем везде, где хранится, в том числе в журналах. Дата и время
 # тоже попадают под маску: для журнала сервера это допустимая цена, дата рождения — тоже персональные данные.
+# \d здесь шире ASCII намеренно: маска прячет и номер, записанный арабскими или полноширинными цифрами.
 _DIGITS = re.compile(r"\+?\d(?:[ \t().\-\u2010-\u2015/]*\d){4,}")
 # Адрес начинается с начала слова: без привязки маска пробовала каждую позицию строки без «@» и сканировала
 # хвост заново — квадратичное время на тексте клиента в причине ошибки.
@@ -158,16 +160,22 @@ def problem(request: Request, status: int, detail: str, cause: str) -> JSONRespo
     return JSONResponse({"detail": detail, "request_id": rid}, status_code=status, headers=headers)
 
 
+# Шаблоны схемы — только цифры ASCII. В pydantic \d понимает и «٣», и «３»: такой ИНН или день проходил схему,
+# а отказ получал позже, на сверке с удостоверением или при разборе даты.
+INN_PATTERN = r"^[0-9]{10}([0-9]{2})?$"
+DAY_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+
+
 class AdmissionOperation(BaseModel):
     """Запрос одной операции, к которому привязано удостоверение. ИНН представителя в журнал не пишется."""
 
     model_config = ConfigDict(extra="forbid")
 
-    organization_inn: str = Field(pattern=r"^\d{10}(\d{2})?$")
+    organization_inn: str = Field(pattern=INN_PATTERN)
     operation: str = Field(min_length=1, max_length=64)
-    operation_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="день операции по Москве")
+    operation_date: str = Field(pattern=DAY_PATTERN, description="день операции по Москве")
     amount_rub: StrictInt | None = Field(default=None, ge=0, le=2**53 - 1, description="целые рубли")
-    representative_inn: str = Field(pattern=r"^\d{10}(\d{2})?$")
+    representative_inn: str = Field(pattern=INN_PATTERN)
     audience: str = Field(min_length=1, max_length=200, description="система банка, для которой выпущено удостоверение")
     nonce: str = Field(min_length=NONCE_MIN_CHARS, max_length=200, description="одноразовый номер запроса")
 
@@ -289,14 +297,14 @@ class ConclusionDraft(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ogrn: str = Field(pattern=r"^\d{13}$", description="ОГРН юрлица — область заключения")
+    ogrn: str = Field(pattern=r"^[0-9]{13}$", description="ОГРН юрлица — область заключения")
     charter_sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="sha256 документа устава — его редакция")
     outcome: Literal["no_restriction", "restriction"]
     restrictions: list[RestrictionBody] = Field(default_factory=list, max_length=5)
     basis: str = Field(min_length=1, max_length=4000, description="какие положения прочитаны и почему такой вывод")
     operations: list[str] = Field(default_factory=list, max_length=20, description="коды операций; пусто — все")
     max_amount_rub: StrictInt | None = Field(default=None, ge=1, le=MAX_AMOUNT, description="предел суммы")
-    valid_until: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="последний день действия, не дальше года")
+    valid_until: str = Field(pattern=DAY_PATTERN, description="последний день действия, не дальше года")
 
 
 class ConclusionEdit(BaseModel):
@@ -310,7 +318,7 @@ class ConclusionEdit(BaseModel):
     basis: str | None = Field(default=None, min_length=1, max_length=4000)
     operations: list[str] | None = Field(default=None, max_length=20)
     max_amount_rub: StrictInt | None = Field(default=None, ge=1, le=MAX_AMOUNT)
-    valid_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    valid_until: str | None = Field(default=None, pattern=DAY_PATTERN)
 
 
 class ConclusionAction(BaseModel):
@@ -432,7 +440,7 @@ class Guard:
                 return
         length = headers.get("content-length")
         if length is not None:
-            if not length.isascii() or not length.isdigit():
+            if not ascii_digits(length):
                 await reply(400, "некорректный Content-Length")
                 return
             if int(length) > max_body:

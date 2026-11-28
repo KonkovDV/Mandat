@@ -28,6 +28,7 @@ from typing import Any
 from mandat import ENGINE
 from mandat.audit import attestation, journal, merkle
 from mandat.audit.status_list import StatusRegistry, check_status
+from mandat.domain.identifiers import ascii_digits
 from mandat.intake.case_loader import CaseError, load_case_dir
 from mandat.report.html import render
 from mandat.rules.pack import default_pack
@@ -645,7 +646,7 @@ def server_options() -> dict[str, Any]:
     один клиент выбирал их за всех. Прокси обязан перезаписывать заголовок, а не дописывать к присланному клиентом.
     """
     raw = os.environ.get("MANDAT_API_MAX_CONCURRENCY", "").strip()
-    limit = int(raw) if raw.isdigit() and int(raw) > 0 else 64
+    limit = int(raw) if ascii_digits(raw) and int(raw) > 0 else 64
     proxies = trusted_proxies()
     import importlib.util
 
