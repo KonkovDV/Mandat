@@ -19,7 +19,16 @@ const ROOT = path.join(__dirname, "..", "..");
 
 // ---------- Числа из evidence.json ----------
 const ev = JSON.parse(fs.readFileSync(EVIDENCE, "utf8"));
-const comma = (x, digits = 1) => x.toFixed(digits).replace(".", ",");
+// Округление как round() в Python: точная середина идёт к чётной цифре (2,25 → 2,2), иначе — как toFixed. Так число
+// на слайде совпадает с тем же числом в Markdown (sync_evidence_marks.py), в пакете аналитики и на сайте.
+const fixed = (x, digits) => {
+  const exact = Math.abs(x).toFixed(Math.min(100, digits + 40));
+  const dot = exact.indexOf(".");
+  const head = exact.slice(0, digits ? dot + 1 + digits : dot);
+  const tie = /^50*$/.test(exact.slice(dot + 1 + digits));
+  return tie && Number(head.slice(-1)) % 2 === 0 ? `${x < 0 ? "-" : ""}${head}` : x.toFixed(digits);
+};
+const comma = (x, digits = 1) => fixed(x, digits).replace(".", ",");
 const pct = (x, digits = 1) => `${comma(100 * x, digits)}%`;
 const ruDate = (iso) => iso.slice(0, 10).split("-").reverse().join(".");
 const N = (() => {
@@ -125,7 +134,7 @@ const shares = (arr) => arr.map((x) => Math.round(100 * x)).join(" / ");
 // Квартал — сумма двух строк таблицы обзора по юрлицам: счета и СБП. III кв.: 868 операций на 679,7 млн ₽ по счетам
 // и 63 операции на 15,4 млн ₽ через СБП (cbr.ru, 19.11.2026; данные предварительные).
 const CBR = {
-  q1: { ops: 818, lossMln: 573, shareAll: 7.8 },
+  q1: { ops: 818, lossMln: 573.3, shareAll: 7.8 },
   q2: { ops: 780, accounts: 707, sbp: 73, lossMln: 831.4, refundAccounts: 19.5, refundSbp: 0.5, allOps: 458655, allLossMln: 7350.7, shareAll: 11.3 },
   q3: { ops: 931, accounts: 868, sbp: 63, lossMln: 695.1, refundAccounts: 11.2, refundSbp: 0, allOps: 477401, allLossMln: 7250.3, shareAll: 9.6 },
 };
@@ -655,7 +664,7 @@ const TERMINAL = {
     const bX = L + 4.75 + GAP, bW = 3.85;
     card(s, bX, TOP, bW, 3.78);
     T(s, "Похищено у юрлиц в 2026 году, млн ₽", bX + 0.3, TOP + 0.22, bW - 0.6, 0.3, { size: 12, bold: true, color: TINT.text2 });
-    s.addChart(pres.charts.BAR, [{ name: "Похищено у юрлиц, млн ₽", labels: ["I кв.", "II кв.", "III кв."], values: [CBR.q1.lossMln, Math.round(CBR.q2.lossMln), Math.round(CBR.q3.lossMln)] }], {
+    s.addChart(pres.charts.BAR, [{ name: "Похищено у юрлиц, млн ₽", labels: ["I кв.", "II кв.", "III кв."], values: [Math.round(CBR.q1.lossMln), Math.round(CBR.q2.lossMln), Math.round(CBR.q3.lossMln)] }], {
       ...chartBase(), x: bX + 0.2, y: TOP + 0.5, w: bW - 0.4, h: 1.95, barDir: "col", barGapWidthPct: 55,
       chartColors: ["9DB8E8", "9DB8E8", HEX.accent1], dataLabelFontSize: 14, dataLabelFormatCode: "#,##0", catAxisLabelFontSize: 11,
       valAxisMaxVal: 1000, objectName: "Диаграмма: похищено у юрлиц по кварталам 2026 года",
@@ -1890,7 +1899,7 @@ const TERMINAL = {
       ["Как масштабируется на 10 млн платежей в день?", `Горизонтально: воркеры без состояния, общее — Redis. Узел 4 vCPU — до ${CAP.auth} допусков в секунду; 10 млн платежей в день с пиком ×5 — ${CAP.nodes} ${plural(CAP.nodes, "узел", "узла", "узлов")}, поток проверок ВТБ — один узел и резервный`],
       ["Кто обновляет правила, когда меняется закон?", "Команда — по подписке, юрист банка — подписью. Пакет знает сроки актов: правило на утратившем силу акте «да» не даёт, правка нормы снимает подпись юриста. Даты — mandat law-calendar"],
       ["Есть ли юрлицо для пилота?", "К пилоту регистрируем компанию или идём через партнёра-интегратора — как удобнее Акселератору ВТБ"],
-      ["С НДС ли посчитана окупаемость?", "Да. НДС 22 % на внедрение и сопровождение банк не берёт к вычету (п. 5 ст. 170 НК РФ) — он в затратах. Лицензия из реестра ПО — без НДС (пп. 26 п. 2 ст. 149 НК РФ)"],
+      ["С НДС ли посчитана окупаемость?", "Да. НДС 22 % на внедрение и сопровождение банк не берёт к вычету (п. 5 ст. 170 НК РФ) — он в затратах. Лицензия на редакцию для контура из реестра ПО — без НДС (пп. 26 п. 2 ст. 149 НК РФ), квалификацию подтверждает налоговый консультант банка"],
     ],
   ];
   hard.forEach((rows, i) => {
