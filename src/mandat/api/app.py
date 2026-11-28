@@ -569,6 +569,14 @@ def create_app(
     shared = store if store is not None else sealed(open_store())
     env_journal = os.environ.get("MANDAT_API_JOURNAL", "").strip()
     audit_log = journal_path if journal_path is not None else (Path(env_journal) if env_journal else None)
+    # Стенд: записи посетителей в общем реестре заключений временные (console/rollover.py). Вне стенда чистки нет:
+    # реестр ничего не удаляет и при пределе отвечает 429.
+    rollover = None
+    if with_console:
+        from mandat.console.rollover import Rollover
+
+        rollover = Rollover.from_env(shared, audit_log)
+    app.state.registry_rollover = rollover
     # Допуск операции включается связкой ключей издателя; настроенный не полностью — ошибка старта, а не 500.
     # На стенде удостоверения выпускает демо-издатель консоли, и допуск проверяет его ключ.
     issuer = None
@@ -905,16 +913,28 @@ def create_app(
     operation_codes = frozenset(default_catalog().operations)
 
     def actor_of(principal: Principal) -> lifecycle.Actor:
-        return lifecycle.Actor(principal.name, principal.role, principal.specialization)
+        return lifecycle.Actor(principal.name, principal.role, principal.specialization, principal.visitor)
 
     def registry_rows(ogrn: str) -> list[conclusion_api.Row]:
-        """Заключения организации. Подменённая запись — ``SealError`` (500), недоступное хранилище — 503."""
-        try:
-            return shared.conclusion_list(ogrn)
-        except SealError:
-            raise
-        except Exception as exc:
-            raise ApiProblem(503, "хранилище недоступно", f"store: {type(exc).__name__}") from exc
+        """Заключения организации. Подменённая запись — ``SealError`` (500), недоступное хранилище — 503.
+
+        На стенде записи посетителей старше срока при этом уходят из реестра (``console/rollover.py``).
+        """
+
+        def read() -> list[conclusion_api.Row]:
+            try:
+                return shared.conclusion_list(ogrn)
+            except SealError:
+                raise
+            except Exception as exc:
+                raise ApiProblem(503, "хранилище недоступно", f"store: {type(exc).__name__}") from exc
+
+        return read() if rollover is None else rollover.sweep(read)
+
+    def registry_guard() -> contextlib.AbstractContextManager[Any]:
+        """Изменения реестра на стенде идут под блокировкой чистки: предел не превышается, а версия записи не
+        меняется между записью о вытеснении в журнал и удалением. Вне стенда блокировки нет."""
+        return rollover.lock if rollover is not None else contextlib.nullcontext()
 
     def registry_for(case: Any) -> tuple[Conclusion, ...]:
         """Заключения юриста для проверки кейса. Нечитаемая запись не применяется и называется в журнале сервера."""
@@ -951,21 +971,22 @@ def create_app(
                 log.warning("conclusion_recheck_failed id=%s error=%s", scrub(str(row.get("id"))), type(exc).__name__)
 
     def recheck_one(conclusion_id: str, case_id: str, charter: str, principal: Principal) -> None:
-        found = shared.conclusion_get(conclusion_id)
-        if found is None or found[0].get("status") != "approved":
-            return
-        body, version = found
-        new = lifecycle.recheck(
-            body,
-            version,
-            actor=actor_of(principal),
-            case_id=case_id,
-            charter_sha256=charter,
-            now=datetime.now(UTC),
-            journal_path=audit_log,
-        )
-        with contextlib.suppress(ConclusionVersionConflict):
-            shared.conclusion_put(conclusion_id, new, version)
+        with registry_guard():
+            found = shared.conclusion_get(conclusion_id)
+            if found is None or found[0].get("status") != "approved":
+                return
+            body, version = found
+            new = lifecycle.recheck(
+                body,
+                version,
+                actor=actor_of(principal),
+                case_id=case_id,
+                charter_sha256=charter,
+                now=datetime.now(UTC),
+                journal_path=audit_log,
+            )
+            with contextlib.suppress(ConclusionVersionConflict):
+                shared.conclusion_put(conclusion_id, new, version)
 
     def journal_evictions(evicted: list[str], actor: str, role: str, for_case: str) -> None:
         """Отчёты, вытесненные квотой владельца ради ``for_case``, — в журнал: кейс уходит из хранилища не молча.
@@ -1257,7 +1278,11 @@ def create_app(
             raise HTTPException(404, "заключение не найдено")
         try:
             found = shared.conclusion_get(conclusion_id)
-        except SealError:
+            if found is not None and rollover is not None and rollover.expired(found[0]):
+                # Стенд: запись посетителя старше срока уходит из реестра при обращении к ней, а не только к списку.
+                registry_rows(str(found[0].get("ogrn")))
+                found = shared.conclusion_get(conclusion_id)
+        except (SealError, ApiProblem):
             raise
         except Exception as exc:
             raise ApiProblem(503, "хранилище недоступно", f"store: {type(exc).__name__}") from exc
@@ -1290,13 +1315,38 @@ def create_app(
             ) from exc
         return conclusion_view(conclusion_id, body, version)
 
+    def registry_full() -> ApiProblem:
+        return ApiProblem(
+            429,
+            f"в реестре организации уже {conclusion_api.MAX_PER_OGRN} заключений: прежние архивирует банк",
+            f"conclusions: quota {conclusion_api.MAX_PER_OGRN}",
+        )
+
     def room_for(ogrn: str) -> None:
-        if len(registry_rows(ogrn)) >= conclusion_api.MAX_PER_OGRN:
-            raise ApiProblem(
-                429,
-                f"в реестре организации уже {conclusion_api.MAX_PER_OGRN} заключений: прежние архивирует банк",
-                f"conclusions: quota {conclusion_api.MAX_PER_OGRN}",
-            )
+        """Предел реестра организации. На стенде место уступают записи посетителей (``console/rollover.py``)."""
+        rows = registry_rows(ogrn)
+        cap = conclusion_api.MAX_PER_OGRN
+        if len(rows) >= cap and not (rollover is not None and rollover.room(rows, cap=cap)):
+            raise registry_full()
+
+    def make_room(ogrn: str, for_conclusion: str) -> None:
+        """Стенд, под ``registry_guard``: место новой записи освобождают самые старые записи посетителей.
+
+        Вытеснение сначала пишется в журнал: сбой журнала — 503, и запись остаётся. Вне стенда ничего не делает.
+        """
+        if rollover is None:
+            return
+        rows = registry_rows(ogrn)
+        try:
+            freed = rollover.make_room(rows, cap=conclusion_api.MAX_PER_OGRN, for_conclusion=for_conclusion)
+        except (ValueError, OSError, journal.JournalKeyMissing) as exc:
+            cause = f"journal: {type(exc).__name__}"
+            raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", cause) from exc
+        except Exception as exc:
+            cause = f"store: {type(exc).__name__}"
+            raise ApiProblem(503, "хранилище недоступно, заключение не записано", cause) from exc
+        if not freed:
+            raise registry_full()
 
     @app.post("/v1/conclusions", dependencies=[Depends(strict_json_object)])
     def create_conclusion(payload: ConclusionDraft, principal: Principal = Depends(writer)) -> dict[str, Any]:
@@ -1304,23 +1354,33 @@ def create_app(
 
         403 — роль; 422 — поля вывода; 429 — реестр организации полон; 503 — журнал или хранилище.
         """
+        # На стенде полный реестр не отказывает, пока в нём есть записи посетителей: самая старая уступает место.
         conclusion_journal()
         room_for(payload.ogrn)
         cid = lifecycle.new_id()
-        try:
-            body = lifecycle.create(
-                payload.model_dump(),
-                actor=actor_of(principal),
-                conclusion_id=cid,
-                now=datetime.now(UTC),
-                operations=operation_codes,
-                journal_path=audit_log,
-            )
-        except lifecycle.ConclusionError as exc:
-            raise conclusion_problem(exc) from exc
-        except (ValueError, OSError, journal.JournalKeyMissing) as exc:
-            raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
-        return keep_conclusion(cid, body, 0)
+        fields, actor, now = payload.model_dump(), actor_of(principal), datetime.now(UTC)
+        if rollover is not None:
+            # Черновик, который всё равно получит отказ, чужую запись не вытесняет.
+            try:
+                lifecycle.check_create(fields, actor=actor, now=now, operations=operation_codes)
+            except lifecycle.ConclusionError as exc:
+                raise conclusion_problem(exc) from exc
+        with registry_guard():
+            make_room(payload.ogrn, cid)
+            try:
+                body = lifecycle.create(
+                    fields,
+                    actor=actor,
+                    conclusion_id=cid,
+                    now=now,
+                    operations=operation_codes,
+                    journal_path=audit_log,
+                )
+            except lifecycle.ConclusionError as exc:
+                raise conclusion_problem(exc) from exc
+            except (ValueError, OSError, journal.JournalKeyMissing) as exc:
+                raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
+            return keep_conclusion(cid, body, 0)
 
     @app.get("/v1/conclusions")
     def list_conclusions(ogrn: str, principal: Principal = Depends(conclusion_reader)) -> dict[str, Any]:
@@ -1342,14 +1402,15 @@ def create_app(
 
     def conclusion_step(conclusion_id: str, step: Callable[[dict[str, Any], int], dict[str, Any]]) -> dict[str, Any]:
         conclusion_journal()
-        body, version = found_conclusion(conclusion_id)
-        try:
-            new = step(body, version)
-        except lifecycle.ConclusionError as exc:
-            raise conclusion_problem(exc) from exc
-        except (ValueError, OSError, journal.JournalKeyMissing) as exc:
-            raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
-        return keep_conclusion(conclusion_id, new, version)
+        with registry_guard():
+            body, version = found_conclusion(conclusion_id)
+            try:
+                new = step(body, version)
+            except lifecycle.ConclusionError as exc:
+                raise conclusion_problem(exc) from exc
+            except (ValueError, OSError, journal.JournalKeyMissing) as exc:
+                raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
+            return keep_conclusion(conclusion_id, new, version)
 
     @app.post("/v1/conclusions/{conclusion_id}/confirm", dependencies=[Depends(strict_json_object)])
     def confirm_conclusion(
@@ -1445,26 +1506,28 @@ def create_app(
                 )
             proposal = advisory_draft.propose(case)
         cid = lifecycle.new_id()
-        try:
-            body = lifecycle.draft_from_case(
-                ogrn=ogrn,
-                charter_sha256=charter,
-                operation=str((report.get("operation") or {}).get("code") or ""),
-                source_case=case_id,
-                proposals=list(proposal.proposals),
-                origin=proposal.origin,
-                note=proposal.note,
-                previous=conclusion_api.previous(registry_rows(ogrn), charter),
-                actor=actor,
-                conclusion_id=cid,
-                now=datetime.now(UTC),
-                journal_path=audit_log,
-            )
-        except lifecycle.ConclusionError as exc:
-            raise conclusion_problem(exc) from exc
-        except (ValueError, OSError, journal.JournalKeyMissing) as exc:
-            raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
-        return {**keep_conclusion(cid, body, 0), "dropped": list(proposal.dropped)}
+        with registry_guard():
+            make_room(ogrn, cid)
+            try:
+                body = lifecycle.draft_from_case(
+                    ogrn=ogrn,
+                    charter_sha256=charter,
+                    operation=str((report.get("operation") or {}).get("code") or ""),
+                    source_case=case_id,
+                    proposals=list(proposal.proposals),
+                    origin=proposal.origin,
+                    note=proposal.note,
+                    previous=conclusion_api.previous(registry_rows(ogrn), charter),
+                    actor=actor,
+                    conclusion_id=cid,
+                    now=datetime.now(UTC),
+                    journal_path=audit_log,
+                )
+            except lifecycle.ConclusionError as exc:
+                raise conclusion_problem(exc) from exc
+            except (ValueError, OSError, journal.JournalKeyMissing) as exc:
+                raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}") from exc
+            return {**keep_conclusion(cid, body, 0), "dropped": list(proposal.dropped)}
 
     @app.post("/v1/events", dependencies=[Depends(writer), Depends(strict_json_object)])
     def post_events(payload: dict[str, Any], window_hours: int = 72, notice_days: int = NOTICE_DAYS) -> dict[str, Any]:

@@ -274,6 +274,9 @@ class SealedStore:
             raise SealError("ОГРН рядом с шифром заключения изменён")
         return opened
 
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        return self.inner.conclusion_delete(conclusion_id, expected_version)
+
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         self.inner.conclusion_tally(conclusion_id, cleared)
 

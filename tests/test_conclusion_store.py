@@ -97,6 +97,43 @@ def test_parallel_writes_of_one_version_exactly_one_wins(store: Store) -> None:
     assert store.conclusion_get("cnc-a") == (_body("cnc-a", writer=wins[0]), 2)
 
 
+def test_delete_only_at_the_expected_version_with_index_and_tallies(store: Store) -> None:
+    """Чистка реестра стенда удаляет запись только той версии, которую записала в журнал."""
+    store.conclusion_put("cnc-a", _body("cnc-a"), 0)
+    store.conclusion_put("cnc-a", _body("cnc-a", status="approved"), 1)
+    store.conclusion_put("cnc-b", _body("cnc-b"), 0)
+    store.conclusion_tally("cnc-a", True)
+    for stale in (0, 1, 3):
+        assert store.conclusion_delete("cnc-a", stale) is False
+    assert store.conclusion_get("cnc-a") == (_body("cnc-a", status="approved"), 2)
+    assert store.conclusion_delete("cnc-a", 2) is True
+    assert store.conclusion_get("cnc-a") is None
+    assert [cid for cid, _, _ in store.conclusion_list(OGRN)] == ["cnc-b"]
+    assert store.conclusion_tallies(["cnc-a"]) == {"cnc-a": (0, 0)}
+    assert store.conclusion_delete("cnc-a", 2) is False
+    assert store.conclusion_delete("cnc-missing", 1) is False
+    # Номер после удаления свободен: новая запись начинается с версии 1, как любая другая.
+    assert store.conclusion_put("cnc-a", _body("cnc-a"), 0) == 1
+
+
+def test_parallel_deletes_of_one_version_exactly_one_wins(store: Store) -> None:
+    store.conclusion_put("cnc-a", _body("cnc-a"), 0)
+    barrier, wins, lock = threading.Barrier(6), [], threading.Lock()
+
+    def delete(i: int) -> None:
+        barrier.wait()
+        if store.conclusion_delete("cnc-a", 1):
+            with lock:
+                wins.append(i)
+
+    threads = [threading.Thread(target=delete, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(wins) == 1 and store.conclusion_get("cnc-a") is None
+
+
 def test_application_tallies(store: Store) -> None:
     assert store.conclusion_tallies(["cnc-a", "cnc-b"]) == {"cnc-a": (0, 0), "cnc-b": (0, 0)}
     store.conclusion_tally("cnc-a", True)

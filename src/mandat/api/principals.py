@@ -59,6 +59,9 @@ class Principal:
     specialization: str | None = None
     # Только у dbo: получатели удостоверений (audience), для которых эта учётная запись запрашивает допуск.
     audiences: tuple[str, ...] = ()
+    # Только у учётных записей сессий консоли стенда (console/sessions.py): их черновики заключений — записи
+    # посетителя, которые реестр стенда держит ограниченное время. Из MANDAT_API_USERS такую запись не задать.
+    visitor: bool = False
 
     @property
     def can_write(self) -> bool:

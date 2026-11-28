@@ -18,7 +18,8 @@
 
 Заключения юриста по уставам (``review/conclusions.py``) лежат рядом с разборами и так же пишутся только по
 ожидаемой версии. Указатель «заключения организации» строится по полю ``ogrn`` тела записи; ОГРН записи не
-меняется. Счётчики применений — отдельно от записи: проверка кейса не переписывает заключение.
+меняется. Счётчики применений — отдельно от записи: проверка кейса не переписывает заключение. Удаляет заключение
+только чистка реестра стенда (``console/rollover.py``) и тоже по ожидаемой версии; в pilot и prod её нет.
 """
 
 from __future__ import annotations
@@ -217,6 +218,13 @@ class Store(Protocol):
 
     def conclusion_list(self, ogrn: str) -> list[tuple[str, dict[str, Any], int]]:
         """Заключения организации: (номер, заключение, версия), по номеру."""
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        """Удалить заключение и его счётчики, если текущая версия равна ``expected_version``.
+
+        True — запись удалена этим вызовом; False — записи нет или её версия другая. Зовёт только чистка реестра
+        стенда (``console/rollover.py``) после записи в журнал; в pilot и prod заключения не удаляются.
+        """
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         """Учесть применение заключения в проверке; ``cleared`` — устав закрыт и кейс не ушёл к юристу."""
@@ -444,6 +452,15 @@ class MemoryStore:
         with self._lock:
             items = sorted((cid, row) for cid, row in self._conclusions.items() if row[0].get("ogrn") == ogrn)
         return [(cid, json.loads(json.dumps(body)), version) for cid, (body, version) in items]
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        with self._lock:
+            found = self._conclusions.get(conclusion_id)
+            if found is None or found[1] != expected_version:
+                return False
+            del self._conclusions[conclusion_id]
+            self._tallies.pop(conclusion_id, None)
+            return True
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         with self._lock:
@@ -805,6 +822,15 @@ class SQLiteStore:
         )
         return [(str(r[0]), json.loads(r[1]), int(r[2])) for r in rows]
 
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        with self._tx() as db:
+            gone = db.execute(
+                "DELETE FROM conclusions WHERE id = ? AND version = ?", (conclusion_id, expected_version)
+            ).rowcount
+            if gone == 1:
+                db.execute("DELETE FROM conclusion_tallies WHERE id = ?", (conclusion_id,))
+        return gone == 1
+
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         with self._tx() as db:
             db.execute(
@@ -978,6 +1004,18 @@ class RedisStore:
     return {cur + 1, cur}
     """
 
+    # Удаление заключения по ожидаемой версии: запись, номер в указателе её организации и счётчики — в одном
+    # скрипте. 0 — записи нет или версия другая.
+    _CONCLUSION_DELETE = """
+    local k = KEYS[1]
+    local cur = redis.call('HGET', k, 'version')
+    if not cur or tonumber(cur) ~= tonumber(ARGV[1]) then return 0 end
+    local ogrn = redis.call('HGET', k, 'ogrn')
+    redis.call('DEL', k, KEYS[2])
+    if ogrn then redis.call('SREM', KEYS[3] .. ogrn, ARGV[2]) end
+    return 1
+    """
+
     # Watermark только растёт: сравнение и запись в одном скрипте.
     _WATERMARK = """
     local cur = redis.call('GET', KEYS[1])
@@ -1007,6 +1045,7 @@ class RedisStore:
         self._erase = client.register_script(self._ERASE)
         self._review_put = client.register_script(self._REVIEW_PUT)
         self._conclusion_put = client.register_script(self._CONCLUSION_PUT)
+        self._conclusion_delete = client.register_script(self._CONCLUSION_DELETE)
 
     def allow(self, client: str, limit: int, now: float | None = None) -> bool:
         now = time.time() if now is None else now
@@ -1191,6 +1230,14 @@ class RedisStore:
             if body is not None and self._text(owner) == ogrn:
                 out.append((cid, json.loads(body), int(version)))
         return out
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        keys = [
+            f"{self.prefix}conclusion:{conclusion_id}",
+            f"{self.prefix}conclusion-tally:{conclusion_id}",
+            f"{self.prefix}conclusions:",
+        ]
+        return bool(self._conclusion_delete(keys=keys, args=[expected_version, conclusion_id]))
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         key = f"{self.prefix}conclusion-tally:{conclusion_id}"

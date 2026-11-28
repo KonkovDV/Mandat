@@ -26,6 +26,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from mandat.api import conclusions as conclusion_api
 from mandat.api.storage import Store
 from mandat.audit.attestation import NONCE_MIN_CHARS
 from mandat.console import analytics, extra_origins, secure_cookie
@@ -514,7 +515,11 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             return passthrough(reply)
         mine = {session.principal_name(role) for role in ("operator", "reviewer")}
         items = [{**item, "mine": item.get("author") in mine} for item in reply.json()["items"][:20]]
-        return JSONResponse({"client": client, "items": items, "lawyer": session.principal_name("reviewer")})
+        rollover = getattr(app.state, "registry_rollover", None)
+        terms = None if rollover is None else {"ttl_hours": rollover.hours, "cap": conclusion_api.MAX_PER_OGRN}
+        return JSONResponse(
+            {"client": client, "items": items, "lawyer": session.principal_name("reviewer"), "rollover": terms}
+        )
 
     @app.post(f"{PREFIX}/api/conclusions", include_in_schema=False)
     async def registry_draft(request: Request) -> JSONResponse:

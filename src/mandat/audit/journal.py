@@ -69,6 +69,8 @@ ACTIONS = (
     "conclusion_revoke",
     "conclusion_recheck",
     "conclusion_apply",
+    # Только стенд: запись посетителя ушла из общего реестра по сроку или уступила место новой (console/rollover.py).
+    "conclusion_evict",
 )
 
 

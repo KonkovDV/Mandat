@@ -560,13 +560,21 @@ def cmd_examples(args: argparse.Namespace) -> int:
 
 
 def _stand_access_problem() -> str | None:
-    """На стенде учётные записи консоли создаёт сам сервер; ``MANDAT_API_USERS``, если задан, должен читаться."""
+    """На стенде учётные записи консоли создаёт сам сервер; ``MANDAT_API_USERS``, если задан, должен читаться.
+
+    Срок записей посетителей в реестре заключений (``MANDAT_STAND_REGISTRY_TTL_HOURS``) тоже проверяется до старта.
+    """
     from mandat.api.principals import load_users
+    from mandat.console.rollover import ttl_hours
 
     try:
         load_users()
     except (ValueError, OSError) as exc:
         return f"MANDAT_API_USERS не читается: {exc}"
+    try:
+        ttl_hours()
+    except ValueError as exc:
+        return str(exc)
     return None
 
 
