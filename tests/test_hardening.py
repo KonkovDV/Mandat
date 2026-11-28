@@ -275,7 +275,12 @@ def test_llm_and_webhook_bad_confidence_is_dropped(confidence):
 @pytest.mark.parametrize(("value", "expected"), [(1000000, 1000000), (1000000.0, 1000000), (3.7, None), (True, None)])
 def test_llm_and_webhook_amount_is_not_truncated_or_boolean(value, expected):
     raw = [{"kind": "approval_threshold", "value": value, "quote": CHARTER, "confidence": 0.9}]
-    assert ground_candidates(raw, _doc()).accepted[0].value == expected
+    result = ground_candidates(raw, _doc())
+    if expected is None:
+        # Порог без целой суммы не проходит сверку вида и суммы: числа, которого нет в цитате, юрист не увидит.
+        assert result.accepted == () and "нет суммы целым числом" in result.dropped[0]
+    else:
+        assert result.accepted[0].value == expected
 
 
 def test_llm_and_webhook_document_cannot_close_data_block():

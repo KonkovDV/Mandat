@@ -116,7 +116,14 @@ def test_advisory_cannot_change_verdict():
     case = load_case_inline(sc.inline_manifest())
     doc = TextDocument("charter", "0" * 64, "charter_text", "Сделки свыше 100 рублей одобряет собрание.")
     gate = ground_candidates(
-        [{"kind": "approval_threshold", "value": 100, "quote": "Сделки свыше 100 рублей", "confidence": 0.9}],
+        [
+            {
+                "kind": "approval_threshold",
+                "value": 100,
+                "quote": "Сделки свыше 100 рублей одобряет собрание",
+                "confidence": 0.9,
+            }
+        ],
         doc,
     )
     assert len(gate.accepted) == 1

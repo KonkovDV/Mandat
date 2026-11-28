@@ -2,7 +2,9 @@
 
 Предложения модели становятся находками с происхождением ``advisory`` и эффектом «справка»:
 свёртка вердикта их не учитывает. Кандидат без дословной цитаты из источника
-отбрасывается («без цитаты нет факта»).
+отбрасывается («без цитаты нет факта»). Кандидат с цитатой, которая не выражает его вид или сумму,
+тоже отбрасывается: сверка вида и суммы (``consistency.check_quote``) идёт после шлюза цитаты, и
+проект заключения юриста (``draft.py``) получает только сверенные факты.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from mandat.advisory.consistency import FACT_KINDS, check_quote, confirmed_value, quote_context
 from mandat.domain.model import EvidenceRef, ExtractionMethod, Finding, TextDocument
 from mandat.domain.verdict import LegalEffect
 from mandat.intake.charter import CandidateFact, quote_is_grounded
@@ -24,6 +27,9 @@ LLM_SELECTS_RULES = False
 class GateResult:
     accepted: tuple[CandidateFact, ...]
     dropped: tuple[str, ...]
+    # Факты с дословной цитатой и достаточной уверенностью, которые не прошли сверку вида и суммы. В работу они не
+    # идут; замер (scripts/eval_advisory.py) считает по ним, сколько неверных фактов остановила сверка.
+    mismatched: tuple[CandidateFact, ...] = ()
 
 
 def _confidence(raw: object) -> float | None:
@@ -51,7 +57,7 @@ def _amount(raw: object) -> int | None:
 def ground_candidates(
     raw: list[dict[str, Any]], doc: TextDocument, *, min_confidence: float = 0.5, seen: str | None = None
 ) -> GateResult:
-    """Оставляем только кандидатов с цитатой из документа и достаточной уверенностью.
+    """Оставляем только кандидатов с цитатой из документа, достаточной уверенностью и видом и суммой из цитаты.
 
     ``seen`` — обезличенный текст, который получила модель: ФИО в нём заменены метками, и цитата с меткой
     «[ФИО]» дословно стоит там, а не в исходном уставе. Такая цитата тоже считается найденной.
@@ -61,14 +67,16 @@ def ground_candidates(
         raise ValueError("min_confidence: конечное число от 0 до 1")
     accepted: list[CandidateFact] = []
     dropped: list[str] = []
+    mismatched: list[CandidateFact] = []
     for item in raw:
         quote = str(item.get("quote") or "")
         kind = str(item.get("kind") or "")
         confidence = _confidence(item.get("confidence"))
-        if kind not in {"approval_threshold", "joint_signature", "large_deal_approval"}:
+        if kind not in FACT_KINDS:
             dropped.append(f"неизвестный вид факта {kind!r}")
             continue
-        if not (quote_is_grounded(quote, doc.text) or (seen is not None and quote_is_grounded(quote, seen))):
+        in_doc = quote_is_grounded(quote, doc.text)
+        if not (in_doc or (seen is not None and quote_is_grounded(quote, seen))):
             dropped.append("цитата не найдена в документе")
             continue
         if confidence is None:
@@ -79,18 +87,23 @@ def ground_candidates(
             continue
         start = doc.text.find(quote.strip()[:40])
         locator = f"text:{start}-{start + len(quote)}" if start >= 0 else "text"
-        value = item.get("value")
-        accepted.append(
-            CandidateFact(
-                kind,
-                _amount(value),
-                quote,
-                EvidenceRef(doc.doc_id, doc.sha256, locator, quote=quote[:400]),
-                ExtractionMethod.LLM_ADVISORY,
-                confidence,
-            )
+        value = _amount(item.get("value"))
+        fact = CandidateFact(
+            kind,
+            confirmed_value(kind, value, quote),
+            quote,
+            EvidenceRef(doc.doc_id, doc.sha256, locator, quote=quote[:400]),
+            ExtractionMethod.LLM_ADVISORY,
+            confidence,
         )
-    return GateResult(tuple(accepted), tuple(dropped))
+        # Сверка вида и суммы: цитата должна сама выражать факт, а фраза, из которой она взята, — не быть командой.
+        reason = check_quote(kind, value, quote, quote_context(quote, doc.text if in_doc else seen or ""))
+        if reason is not None:
+            dropped.append(reason)
+            mismatched.append(fact)
+            continue
+        accepted.append(fact)
+    return GateResult(tuple(accepted), tuple(dropped), tuple(mismatched))
 
 
 def as_advisory_findings(candidates: tuple[CandidateFact, ...]) -> list[Finding]:

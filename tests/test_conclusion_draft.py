@@ -15,7 +15,10 @@ from mandat.advisory import draft, llm
 from mandat.eval import synth
 from mandat.intake.case_loader import load_case_inline
 
-SENTENCE = "Сделки на сумму свыше 300 000 рублей совершаются генеральным директором только после одобрения"
+SENTENCE = (
+    "Сделки на сумму свыше 300 000 рублей совершаются генеральным директором только после одобрения общим собранием "
+    "участников"
+)
 
 
 @pytest.fixture
@@ -94,3 +97,22 @@ def test_the_model_path_is_the_one_in_llm(case, model):
     facts, seen = llm.charter_candidates(case)
     assert len(facts) == 4 and seen == model[-1]
     assert seen.startswith(llm.DATA_BEGIN) and seen.rstrip().endswith(llm.DATA_END)
+
+
+def test_draft_inherits_the_kind_and_amount_check(case, monkeypatch):
+    """Цитата из устава настоящая, а сумма или вид факта не из неё: в проект юриста такой факт не попадает."""
+    answer = {
+        "facts": [
+            {"kind": "approval_threshold", "value": 3_000_000, "quote": SENTENCE, "confidence": 0.95},
+            {"kind": "joint_signature", "value": None, "quote": SENTENCE, "confidence": 0.95},
+            {"kind": "approval_threshold", "value": 300_000, "quote": SENTENCE, "confidence": 0.95},
+        ]
+    }
+    monkeypatch.setenv("MANDAT_LLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv("MANDAT_LLM_ALLOWED_HOSTS", "127.0.0.1")
+    monkeypatch.setattr(llm.OpenAICompatClient, "complete", lambda self, m: json.dumps(answer, ensure_ascii=False))
+    result = draft.propose(case)
+    assert [(p["kind"], p["value_rub"]) for p in result.proposals] == [("approval_threshold", 300_000)]
+    assert len(result.dropped) == 2 and all(r.startswith("сверка вида и суммы") for r in result.dropped)
+    assert "нет суммы 3 000 000 ₽" in result.dropped[0] and "совместной подписи" in result.dropped[1]
+    assert result.note == "модель предложила фактов: 3, шлюз цитаты пропустил: 1"

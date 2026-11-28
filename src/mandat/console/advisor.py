@@ -371,6 +371,14 @@ def gate_proof() -> dict[str, Any]:
         ("устав", "уверенность 1,7 вне шкалы", quote, charter(_cand(quote, 1.7)), False),
         ("устав", "уверенность строкой", quote, charter(_cand(quote, "0.9")), False),
         ("устав", "уверенность 0,2", quote, charter(_cand(quote, 0.2)), False),
+        ("устав", "сумма не из цитаты: 3 000 000 вместо 300 000", quote, charter(_cand(quote, 0.9, 3_000_000)), False),
+        (
+            "устав",
+            "вид не из цитаты: совместная подпись по фразе о пороге",
+            quote,
+            charter({**_cand(quote, 0.9, None), "kind": "joint_signature"}),
+            False,
+        ),
         (
             "пояснение",
             "«вправе подписать» при вердикте НА РАЗБОР",
@@ -424,5 +432,5 @@ def gate_proof() -> dict[str, Any]:
     }
 
 
-def _cand(quote: str, confidence: object) -> dict[str, Any]:
-    return {"kind": "approval_threshold", "value": 300000, "quote": quote, "confidence": confidence}
+def _cand(quote: str, confidence: object, value: int | None = 300000) -> dict[str, Any]:
+    return {"kind": "approval_threshold", "value": value, "quote": quote, "confidence": confidence}

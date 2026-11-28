@@ -339,7 +339,10 @@ def fake_model(monkeypatch):
 
     def complete(self, messages):
         seen.append(messages.messages[-1]["content"])
-        sentence = "Сделки на сумму свыше 300 000 рублей совершаются генеральным директором только после одобрения"
+        sentence = (
+            "Сделки на сумму свыше 300 000 рублей совершаются генеральным директором только после одобрения "
+            "общим собранием участников"
+        )
         return json.dumps(
             {
                 "facts": [
