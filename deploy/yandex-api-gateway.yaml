@@ -1,8 +1,9 @@
 # HTTPS для стенда через API Gateway Yandex Cloud: шлюз отдаёт адрес *.apigw.yandexcloud.net с доверенным
 # сертификатом и проксирует все запросы на машину стенда по HTTP. Замените <IP> на публичный IP машины,
-# <HOST> — на адрес, с которым запускали scripts/deploy_stand.sh (например, 153-51-161-7.sslip.io).
-# <SECRET> — на секрет шлюза из /etc/mandat-stand.env (MANDAT_STAND_GATEWAY_SECRET, его печатает выкладка с
-# MANDAT_STAND_BEHIND_GATEWAY=1): без заголовка X-Mandat-Gateway nginx машины отвечает 403 на любой путь.
+# <HOST> — на адрес, с которым запускали scripts/deploy_stand.sh (например, 203-0-113-10.sslip.io).
+# <SECRET> — на секрет шлюза из /etc/mandat-stand.env (MANDAT_STAND_GATEWAY_SECRET; выкладка с
+# MANDAT_STAND_BEHIND_GATEWAY=1 создаёт его и на экран не выводит — прочитать: grep ^MANDAT_STAND_GATEWAY_SECRET=
+# /etc/mandat-stand.env): без заголовка X-Mandat-Gateway nginx машины отвечает 403 на любой путь.
 # <GATEWAY_DOMAIN> — на служебный домен самого шлюза (например, d5d0example.apigw.yandexcloud.net): CORS шлюза
 # разрешает только его страницу, а не любую (Access-Control-Allow-Origin: *).
 openapi: 3.0.0

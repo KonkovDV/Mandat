@@ -107,7 +107,7 @@ const ADVISORY = (() => {
   const section = (title) => parts.find((s) => s.startsWith(`${title}\n`)) ?? "";
   const sectionStarting = (prefix) => parts.find((s) => s.startsWith(prefix)) ?? "";
   const rows = (body) => [...body.matchAll(/^\| `([^`]+)`[^|]*\| (\d+) \/ (\d+) \/ (\d+) \|(.*)$/gm)];
-  const charter = text.match(/(\d+) из (\d+) вердиктов «на разбор» вызваны правилом R-CHR-002/);
+  const charter = text.match(/(\d+) из (\d+) вердиктов «на разбор» несут находку правил устава: у (\d+) — R-CHR-002/);
   const sets = text.match(/Набор v1 — (\d+) фрагментов уставов и (\d+) ограничений; набор v2 — (\d+) устав\S* и (\d+) ограничений/);
   const stand = section("Выбор").match(/Стенд работает на `([^`]+)`/);
   const yandex = rows(section("Стенд в Yandex Cloud: YandexGPT Pro 5.1"));
@@ -132,7 +132,7 @@ const ADVISORY = (() => {
   if (!own || !median) throw new Error(`docs/ADVISORY_MODELS.md: в таблице стенда нет строки ${stand[1]} с медианой ответа`);
   if (Number(own[2]) + Number(own[4]) !== v1Limits) throw new Error(`docs/ADVISORY_MODELS.md: у модели стенда верно + пропущено ≠ ${v1Limits} ограничениям набора v1`);
   return {
-    byCharter: Number(charter[1]), review, models: v2.length, caught: v2.reduce((a, m) => a + m.caught, 0), v1Rows, v2Rows,
+    byCharter: Number(charter[1]), byUnclassified: Number(charter[3]), review, models: v2.length, caught: v2.reduce((a, m) => a + m.caught, 0), v1Rows, v2Rows,
     // Короткое имя («T‑pro») — с неразрывным дефисом: на слайде оно не рвётся на «T-» и «pro».
     best: { name: best.model.split("/")[1], short: best.model.split("/")[1].split("-it-")[0].replace("-", "\u2011"), tp: best.tp, total: v2Limits, fp: best.fp },
     stand: { found: Number(own[2]), total: v1Limits, fp: Number(own[3]), median: median[1] },
@@ -1238,7 +1238,7 @@ const TERMINAL = {
     // Что улучшает, на каких данных, как контролируется качество; четвёртая карточка — модель стенда.
     const py = ry + rh + 0.2, ph = BOTTOM - py, pw = (W - GAP * 3) / 4;
     const answers = [
-      ["Eye", "Что улучшает", `${ADVISORY.byCharter} из ${ADVISORY.review}`, "вердиктов «на разбор» в корпусе дало правило R‑CHR‑002 «шаблоны не классифицировали устав». Модель читает этот текст: порог одобрения, совместная подпись, крупная сделка"],
+      ["Eye", "Что улучшает", `${ADVISORY.byUnclassified} из ${ADVISORY.review}`, "вердиктов «на разбор» — устав, который шаблоны не классифицировали (R‑CHR‑002). Модель читает этот текст: порог одобрения, совместная подпись, крупная сделка"],
       ["Fingerprint", "На каких данных", "строки устава", `только предложения о полномочиях и факты отчёта. ФИО, ИНН, паспорт и реквизиты заменены метками до отправки — пример на слайде ${P.data}`],
       ["ShieldCheck", "Контроль качества", `${ADVISORY.caught} / 0`, `неверных и верных фактов отбросила сверка вида и суммы у ${MODELS_WORD} моделей, набор v2. Лишних — не больше одного на модель: это ловушка, у ${ADVISORY.best.short} — ни одного. Вердикт модель не меняет, следит тест`],
       ["Cpu", "Модель для контура", ADVISORY.best.name, `российская, открытые веса: на своей видеокарте, без внешних API — ${ADVISORY.best.tp} из ${ADVISORY.best.total} ограничений v2, лишних фактов ${ADVISORY.best.fp}. Пояснения и время ответа банк замерит у себя в пилоте`],
