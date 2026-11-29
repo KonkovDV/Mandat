@@ -43,6 +43,8 @@ FREE_TEXT_PATTERNS = {
     ("src/mandat/advisory/explainer.py", "_PERMISSION"): "язык разрешения в тексте модели: окончания слов по \\w",
     ("src/mandat/intake/charter.py", "_WORD"): "слова устава для поиска ограничений",
     ("src/mandat/intake/charter.py", "_RANGE_LOW"): "граница слова «от» в тексте устава",
+    ("src/mandat/domain/identifiers.py", "comparable_name"): "ФИО — свободный текст: цифра любой записи остаётся "
+    "частью слова и даёт расхождение ФИО",
 }
 
 

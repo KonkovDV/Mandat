@@ -43,6 +43,8 @@ def test_names_compare_without_case_yo_hyphens_and_spaces():
     assert comparable_name("Петров-Водкин  Пётр Ильич") == comparable_name("ПЕТРОВ ВОДКИН ПЕТР ильич")
     assert comparable_name("Иванов Иван") != comparable_name("Иванов Иван Иванович")
     assert comparable_name(None) is None and comparable_name(" - ") is None
+    # Цифра любой записи в ФИО — уже другое написание, а не шум.
+    assert comparable_name("Иванов\u0663 Иван") != comparable_name("Иванов Иван")
     same_ids = {"inn": "500100732259", "snils": "112-233-445 95"}
     assert Person(full_name="Петров Пётр", **same_ids).name_differs(Person(full_name=STRANGER, **same_ids))
     # Без ФИО у одной из сторон сравнивать нечего: решают идентификаторы, как раньше.
