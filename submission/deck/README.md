@@ -134,4 +134,4 @@ python export_slides.py ../slides/Mandat_VTB.pptx ../slides/Mandat_VTB.pdf   # �
 
 ## Порядок сборки
 
-Слайды 2, 19 и приложение берут окупаемость и отдачу для ВТБ из пересчитанной финансовой модели (`submission/analytics/out/model_values.json`). Поэтому порядок такой: `python submission/analytics/build_model.py` → `make deck` → `python submission/analytics/build_docs.py --package …`. Если ставки или ущерб модели расходятся с `effect_scenarios.json`, сборка колоды останавливается с подсказкой пересобрать модель.
+Слайды 2, 19 и приложение берут окупаемость и отдачу для ВТБ из пересчитанной финансовой модели (`submission/analytics/out/model_values.json`), а слайд A19 — точку безубыточности для команды из `submission/analytics/out/sensitivity.json`. Поэтому порядок такой: `python submission/analytics/build_model.py` → `python submission/analytics/sensitivity.py` → `make deck` → `python submission/analytics/build_docs.py --package …`, как в `make submission`. Если ставки или ущерб модели расходятся с `effect_scenarios.json`, сборка колоды останавливается с подсказкой пересобрать модель.
