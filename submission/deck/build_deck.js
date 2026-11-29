@@ -1832,7 +1832,7 @@ const TERMINAL = {
     tile(s, L + 0.25, TOP + 0.22, 0.46, "Coins");
     T(s, "Формулы", L + 0.85, TOP + 0.22, cw - 1.1, 0.46, { size: 15, bold: true, color: C.text2, valign: "middle" });
     bullets(s, [
-      `Ручная проверка, ставок = клиенты-юрлица (${comma(EFFECT.clientsAll / 1e6, 1)} млн × ${comma(100 * EFFECT.legalEntityShare, 1)}%) × доля с событием × минуты на пакет ÷ 60 ÷ ${ruNum(EFFECT.hoursPerFte)} ч`,
+      `Ручная проверка, ставок = клиенты-юрлица (${comma(EFFECT.clientsAll / 1e6, 1)} млн × ${comma(100 * EFFECT.legalEntityShare, 1)}% — допущение по реестру МСП) × доля с событием × минуты на пакет ÷ 60 ÷ ${ruNum(EFFECT.hoursPerFte)} ч`,
       `Ущерб = ${EFFECT.incidentsPerQuarter} операции в квартал × 4 × доля ВТБ × доля случаев с полномочиями × ${comma(EFFECT.lossPerIncidentMln, 2)} млн ₽`,
       `База — I–III кварталы 2026: ${ruNum(CBR.m9.ops)} операций против юрлиц на ${comma(CBR.m9.lossMln / 1000, 1)} млрд ₽ (Банк России)`,
       `Одна проверка: вручную ≈${UNIT.manual} ₽ — это ${BANK.minutes[1]} минут сотрудника; с «Мандатом» ≈${UNIT.mandat} ₽ — затраты банка, делённые на число проверок`,
