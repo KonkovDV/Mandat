@@ -444,3 +444,32 @@ def test_case_draft_of_a_visitor_lawyer_is_marked_too(tmp_path):
     [record] = journal.read_journal(tmp_path / "j.jsonl")
     assert body["visitor"] is True and record["details"]["visitor"] is True
     assert "visitor" not in _case_draft(lifecycle.Actor("ivanova", "reviewer", "lawyer"), None)
+
+
+# --- чужие записи посетителей -------------------------------------------------------------------------------------
+
+
+def test_a_session_sees_and_applies_only_its_own_entries_and_the_baseline(tmp_path):
+    """Находка U-13: реестр стенда показывал каждой сессии основания других посетителей и применял их выводы в её
+    проверке. Теперь сессия видит и применяет свои записи и базовые записи банка, а чужие для неё как будто нет."""
+    app = _stand(tmp_path)
+    base = _baseline(app)["id"]
+    approve = {"expected_version": 1}
+    assert TestClient(app).post(f"/v1/conclusions/{base}/approve", json=approve, headers=_h("rv")).status_code == 200
+    first, second = _visitor(app), _visitor(app)
+    secret = "основание первой сессии: порог прочитан в п. 7.4"
+    mine = first.post("/console/api/conclusions", json={"reading": "threshold", "basis": secret}).json()["id"]
+    assert first.post(f"/console/api/conclusions/{mine}/approve", json=approve).status_code == 200
+    listed = second.get("/console/api/conclusions")
+    assert secret not in listed.text and mine not in listed.text
+    assert [item["id"] for item in listed.json()["items"]] == [base]
+    assert {item["id"] for item in first.get("/console/api/conclusions").json()["items"]} == {base, mine}
+    applied = second.post("/console/api/conclusions/check", json={}).json()["conclusions"]["applied"]
+    assert [row["id"] for row in applied] == [base]
+    own = first.post("/console/api/conclusions/check", json={}).json()["conclusions"]["applied"]
+    assert mine in {row["id"] for row in own}
+    revoke = {"expected_version": 2, "reason": "чужая запись"}
+    assert second.post(f"/console/api/conclusions/{mine}/revoke", json=revoke).status_code == 404
+    # Учётная запись банка видит весь реестр, как и раньше.
+    everything = TestClient(app).get(f"/v1/conclusions?ogrn={_demo_client()['ogrn']}", headers=_h("rv")).json()
+    assert {item["id"] for item in everything["items"]} == {base, mine}

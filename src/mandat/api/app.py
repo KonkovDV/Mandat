@@ -806,7 +806,7 @@ def create_app(
         except CaseError as exc:
             raise ApiProblem(422, "кейс не прошёл проверку входных данных", f"CaseError: {exc}") from exc
         # Строгий профиль читает реестр заключений юриста по уставам организации кейса (docs/CONCLUSIONS.md).
-        conclusions = registry_for(case) if profile == "strict" else ()
+        conclusions = registry_for(case, principal) if profile == "strict" else ()
         registry: dict[str, Any] = {"conclusions": conclusions} if conclusions else {}
         # В pilot и prod снимки источников сверяются с часами сервера: снимок «из будущего» не доказательство.
         if protected():
@@ -929,7 +929,19 @@ def create_app(
     operation_codes = frozenset(default_catalog().operations)
 
     def actor_of(principal: Principal) -> lifecycle.Actor:
-        return lifecycle.Actor(principal.name, principal.role, principal.specialization, principal.visitor)
+        return lifecycle.Actor(
+            principal.name, principal.role, principal.specialization, principal.visitor, principal.session
+        )
+
+    def sees_conclusion(principal: Principal | None, body: dict[str, Any]) -> bool:
+        """Посетитель стенда видит и применяет базовые записи и записи своей сессии; записи других посетителей — нет.
+        Иначе общий реестр показывал бы чужое основание и подставлял чужой вывод в проверку его кейса."""
+        if principal is None or not principal.visitor or body.get("visitor") is not True:
+            return True
+        return principal.session is not None and body.get("visitor_session") == principal.session
+
+    def visible_rows(ogrn: str, principal: Principal | None) -> list[conclusion_api.Row]:
+        return [row for row in registry_rows(ogrn) if sees_conclusion(principal, row[1])]
 
     def registry_rows(ogrn: str) -> list[conclusion_api.Row]:
         """Заключения организации. Подменённая запись — ``SealError`` (500), недоступное хранилище — 503.
@@ -952,12 +964,12 @@ def create_app(
         меняется между записью о вытеснении в журнал и удалением. Вне стенда блокировки нет."""
         return rollover.lock if rollover is not None else contextlib.nullcontext()
 
-    def registry_for(case: Any) -> tuple[Conclusion, ...]:
+    def registry_for(case: Any, principal: Principal | None = None) -> tuple[Conclusion, ...]:
         """Заключения юриста для проверки кейса. Нечитаемая запись не применяется и называется в журнале сервера."""
         ogrn = case.organization.ogrn
         if not ogrn_ok(ogrn):
             return ()
-        parsed, broken = conclusion_api.for_rules(registry_rows(ogrn))
+        parsed, broken = conclusion_api.for_rules(visible_rows(ogrn, principal))
         for cid in broken:
             log.warning("conclusion_unreadable id=%s", scrub(cid))
         return parsed
@@ -1333,7 +1345,7 @@ def create_app(
             return HTTPException(422, str(exc))
         return ApiProblem(503, "журнал аудита недоступен, заключение не записано", f"journal: {exc}")
 
-    def found_conclusion(conclusion_id: str) -> tuple[dict[str, Any], int]:
+    def found_conclusion(conclusion_id: str, principal: Principal | None = None) -> tuple[dict[str, Any], int]:
         if not CONCLUSION_ID.fullmatch(conclusion_id):
             raise HTTPException(404, "заключение не найдено")
         try:
@@ -1346,7 +1358,7 @@ def create_app(
             raise
         except Exception as exc:
             raise ApiProblem(503, "хранилище недоступно", f"store: {type(exc).__name__}") from exc
-        if found is None:
+        if found is None or not sees_conclusion(principal, found[0]):
             raise HTTPException(404, "заключение не найдено")
         return found
 
@@ -1447,7 +1459,7 @@ def create_app(
         """Заключения организации по ОГРН, новые сверху: статус на сегодня, вывод, область, число применений."""
         if not ogrn_ok(ogrn):
             raise HTTPException(422, "ogrn: 13 цифр ОГРН юрлица с верным контрольным числом")
-        rows = registry_rows(ogrn)
+        rows = visible_rows(ogrn, principal)
         try:
             tallies = shared.conclusion_tallies([cid for cid, _, _ in rows])
         except Exception as exc:
@@ -1457,13 +1469,15 @@ def create_app(
 
     @app.get("/v1/conclusions/{conclusion_id}")
     def get_conclusion(conclusion_id: str, principal: Principal = Depends(conclusion_reader)) -> dict[str, Any]:
-        body, version = found_conclusion(conclusion_id)
+        body, version = found_conclusion(conclusion_id, principal)
         return conclusion_view(conclusion_id, body, version)
 
-    def conclusion_step(conclusion_id: str, step: Callable[[dict[str, Any], int], dict[str, Any]]) -> dict[str, Any]:
+    def conclusion_step(
+        conclusion_id: str, step: Callable[[dict[str, Any], int], dict[str, Any]], principal: Principal
+    ) -> dict[str, Any]:
         conclusion_journal()
         with registry_guard():
-            body, version = found_conclusion(conclusion_id)
+            body, version = found_conclusion(conclusion_id, principal)
             try:
                 new = step(body, version)
             except lifecycle.ConclusionError as exc:
@@ -1490,6 +1504,7 @@ def create_app(
                 journal_path=audit_log,
                 expected_version=payload.expected_version,
             ),
+            principal,
         )
 
     @app.post("/v1/conclusions/{conclusion_id}/approve", dependencies=[Depends(strict_json_object)])
@@ -1509,6 +1524,7 @@ def create_app(
                 journal_path=audit_log,
                 expected_version=payload.expected_version,
             ),
+            principal,
         )
 
     @app.post("/v1/conclusions/{conclusion_id}/revoke", dependencies=[Depends(strict_json_object)])
@@ -1527,6 +1543,7 @@ def create_app(
                 journal_path=audit_log,
                 expected_version=payload.expected_version,
             ),
+            principal,
         )
 
     @app.post("/v1/cases/{case_id}/conclusion-draft", dependencies=[Depends(strict_json_object)])
@@ -1577,7 +1594,7 @@ def create_app(
                     proposals=list(proposal.proposals),
                     origin=proposal.origin,
                     note=proposal.note,
-                    previous=conclusion_api.previous(registry_rows(ogrn), charter),
+                    previous=conclusion_api.previous(visible_rows(ogrn, principal), charter),
                     actor=actor,
                     conclusion_id=cid,
                     now=datetime.now(UTC),

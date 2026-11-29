@@ -263,11 +263,12 @@ class Sessions:
     @staticmethod
     def _principal(session: Session, role: str) -> Principal:
         """Учётная запись сессии. Пометка ``visitor``: её черновики заключений реестр стенда держит временно."""
+        tag = session.tag
         if role == "reviewer":
-            return Principal(session.principal_name(role), role, REVIEWER_SPECIALIZATION, visitor=True)
+            return Principal(session.principal_name(role), role, REVIEWER_SPECIALIZATION, visitor=True, session=tag)
         if role == "dbo":
-            return Principal(session.principal_name(role), role, None, (AUDIENCE,), visitor=True)
-        return Principal(session.principal_name(role), role, visitor=True)
+            return Principal(session.principal_name(role), role, None, (AUDIENCE,), visitor=True, session=tag)
+        return Principal(session.principal_name(role), role, visitor=True, session=tag)
 
     def get(self, sid: str | None) -> Session | None:
         """Сессия по номеру из cookie; обращение продлевает её до ``idle``, но не дольше ``lifetime``.
