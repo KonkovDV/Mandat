@@ -48,7 +48,7 @@ MAX_VALIDITY_DAYS = 366
 MAX_AMOUNT_RUB = 2**53 - 1
 ID = re.compile(r"cnc-[0-9a-f]{12}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # Поля вывода: их хеш — отпечаток заключения, его подписывает журнал при утверждении и называет отчёт.
 CONTENT_FIELDS = (
     "id",

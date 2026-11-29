@@ -25,10 +25,26 @@ from mandat.domain.identifiers import (
     ogrn_valid,
     snils_valid,
 )
-from mandat.domain.model import Case, EvidenceRef, ExecutiveRecord, Finding, PowerOfAttorney, Subdelegation
+from mandat.domain.model import (
+    Case,
+    EgrulSnapshot,
+    EvidenceRef,
+    ExecutiveRecord,
+    Finding,
+    PowerOfAttorney,
+    Subdelegation,
+)
 from mandat.domain.verdict import LegalEffect
 from mandat.intake.charter import CandidateFact, extract_charter_facts
-from mandat.ports import BankruptcyStatus, Ports, RegistryObservation, RegistryStatus, SignatureStatus
+from mandat.ports import (
+    BankruptcyStatus,
+    NotaryAnswer,
+    NotaryStatus,
+    Ports,
+    RegistryObservation,
+    RegistryStatus,
+    SignatureStatus,
+)
 from mandat.rules import conclusions as registry
 from mandat.rules.classifier import Classifier, default_classifier
 from mandat.rules.pack import OperationCatalog, RulePack
@@ -66,6 +82,7 @@ class RuleContext:
     # Факты, найденные в тексте устава шаблонами. Когда действует заключение, ``charter_facts`` — его ограничения.
     heuristic_facts: list[CandidateFact] = field(default_factory=list)
     _registry: dict[str, RegistryObservation] = field(default_factory=dict, repr=False)
+    _notary: dict[str, NotaryAnswer] = field(default_factory=dict, repr=False)
 
     def registry(self, number: str | None) -> RegistryObservation:
         """Один снимок реестра на проверку: каждый номер запрашивается один раз, правила читают один ответ."""
@@ -95,6 +112,21 @@ class RuleContext:
         rep = next((r for r in link.representatives if r.inn and r.inn == requester.inn), None)
         rep = rep or next((r for r in link.representatives if r.inn), None)
         return {"principal_inn": link.principal.inn, "representative_inn": rep.inn if rep else None}
+
+    def notary(self, poa: PowerOfAttorney) -> NotaryAnswer:
+        """Ответ реестра нотариальных действий по нотариально удостоверенной МЧД: один запрос на проверку.
+
+        Ключ запроса — номер МЧД и регистрационный номер нотариуса из ``СвНотУд``.
+        """
+        key = normalize_poa_number(poa.number) or ""
+        if key not in self._notary:
+            self._notary[key] = self.ports.notary.status(poa.number or "", poa.notary_reg_number or "")
+        return self._notary[key]
+
+    @property
+    def notary_answered(self) -> bool:
+        """Реестр нотариальных действий ответил по МЧД кейса чем-то, кроме «не проверено»."""
+        return any(answer.status is not NotaryStatus.NOT_CHECKED for answer in self._notary.values())
 
     @property
     def case_ref(self) -> EvidenceRef:
@@ -212,7 +244,7 @@ def fmt_parsed(ctx: RuleContext) -> list[Finding]:
             [poa.ref("document")],
         )
         for poa in ctx.case.poas
-        if any(q == "signer.position" or re.fullmatch(r"signer\.\d+\.position", q) for q in poa.format_questions)
+        if any(q == "signer.position" or re.fullmatch(r"signer\.[0-9]+\.position", q) for q in poa.format_questions)
     ]
     if out:
         return out + questions
@@ -847,11 +879,11 @@ def eio_signed_root(ctx: RuleContext) -> list[Finding]:
     signed = {id(rec) for _, rec in matched}
     others = [rec for rec in records if id(rec) not in signed and not any(rec.person.same_as(p) for p in root.signers)]
     if others:
-        # П. 3 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как именно, решает устав, а не выписка.
+        # Абз. 3 п. 1 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как, решает устав, а не выписка.
         names = ", ".join(rec.person.label() for rec in others)
         text = (
             f"На {on} в ЕГРЮЛ есть и другие руководители ({names}), МЧД {root.number} они не подписывали: "
-            "действуют ли руководители совместно или независимо, выписка не показывает (п. 3 ст. 53 ГК РФ)"
+            "действуют ли руководители совместно или независимо, выписка не показывает (абз. 3 п. 1 ст. 53 ГК РФ)"
         )
         refs = [root.signer_ref(matched[0][0]), *(rec.ref or _egrul_ref(ctx, "$.executives") for rec in others)]
         out.append(ctx.emit("R-EIO-001", E.NEEDS_REVIEW, text, refs))
@@ -864,6 +896,8 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
 
     Свежая смена (в пределах ``fresh_change_days``) или операция высокого риска — разбор:
     так начинается захват компании через подставного руководителя. Давняя смена — справка.
+    Свежая смена до выдачи МЧД — тоже разбор: МЧД выдал руководитель, назначенный незадолго до операции, как в
+    деле «ЭОС» (``_fresh_signer``). Хватает одного события, тревога мониторинга о захвате ждёт трёх.
     """
     if ctx.chain.kind == "eio_direct":
         return _fresh_director(ctx)
@@ -896,7 +930,7 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
             # Дата выдачи МЧД не снимает сигнал: подпись прежнего руководителя после назначения нового — худший вариант.
         ]
         if not newcomers:
-            return []
+            return _fresh_signer(ctx, root, current)
         rec = newcomers[0]
         text = (
             f"В ЕГРЮЛ одновременно открыта запись подписанта МЧД {root.number} и свежая запись руководителя "
@@ -921,6 +955,50 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
     return [ctx.emit("R-EIO-002", E.INFO, f"{base}; МЧД не отменена — сигнал мониторинга", refs)]
 
 
+def _predecessors(eg: EgrulSnapshot, rec: ExecutiveRecord, since: date) -> list[ExecutiveRecord]:
+    """Другие руководители, чьи записи начались не позже ``since``: была ли у компании смена руководителя."""
+    others = [r for r in eg.executives if r is not rec and not r.person.same_as(rec.person)]
+    return [r for r in others if (r.valid_from or r.record_date or date.min) <= since]
+
+
+def _fresh_signer(ctx: RuleContext, root: PowerOfAttorney, current: list[ExecutiveRecord]) -> list[Finding]:
+    """Корневую МЧД подписал руководитель, назначенный незадолго до операции: так выглядит захват через
+    подставного руководителя, который выдаёт МЧД сообщнику («ЭОС», октябрь 2026).
+
+    Признак тот же, что у руководителя, который сам проводит операцию (``_fresh_director``): запись началась не
+    раньше чем за ``fresh_change_days`` до операции, и до неё у компании был другой руководитель. Первый
+    руководитель новой компании без предшественника — справка.
+    """
+    eg = ctx.case.egrul
+    assert eg is not None
+    on = ctx.case.operation.on_date
+    fresh_days = int(ctx.pack.get("R-EIO-002").param("fresh_change_days"))
+    for rec in current:
+        if not any(rec.person.same_as(signer) is True for signer in root.signers):
+            continue
+        since = rec.valid_from or rec.record_date
+        if since is None or not 0 <= (on - since).days <= fresh_days:
+            continue
+        days = (on - since).days
+        refs = [rec.ref or _egrul_ref(ctx), root.ref("signer.inn")]
+        predecessor = _predecessors(eg, rec, since)
+        if not predecessor:
+            text = (
+                f"МЧД {root.number} подписал руководитель {rec.person.label()}: он в должности {days} дн., "
+                "предшественника в ЕГРЮЛ нет: справка"
+            )
+            return [ctx.emit("R-EIO-002", E.INFO, text, refs)]
+        op = ctx.catalog.get(ctx.case.operation.code)
+        tail = "; операция высокого риска — приоритет P1" if op and op.high_risk else ""
+        text = (
+            f"МЧД {root.number} подписал руководитель {rec.person.label()}, назначенный {days} дн. назад "
+            f"(ГРН {rec.grn}, с {since:%d.%m.%Y}): смена руководителя не более {fresh_days} дн. до операции — "
+            f"так начинается захват компании, нужен разбор{tail}"
+        )
+        return [ctx.emit("R-EIO-002", E.NEEDS_REVIEW, text, [*refs, *(r.ref for r in predecessor if r.ref)])]
+    return []
+
+
 def _fresh_director(ctx: RuleContext) -> list[Finding]:
     """Руководитель сам проводит операцию вскоре после смены: та же картина захвата, что и на пути через МЧД.
 
@@ -935,8 +1013,7 @@ def _fresh_director(ctx: RuleContext) -> list[Finding]:
     fresh_days = int(ctx.pack.get("R-EIO-002").param("fresh_change_days"))
     if since is None or (on - since).days > fresh_days:
         return []
-    others = [r for r in eg.executives if r is not rec and not r.person.same_as(rec.person)]
-    predecessor = [r for r in others if (r.valid_from or r.record_date or date.min) <= since]
+    predecessor = _predecessors(eg, rec, since)
     refs = [rec.ref or _egrul_ref(ctx)]
     days = (on - since).days
     if not predecessor:
@@ -1644,6 +1721,64 @@ def _subdelegator_kind(parent: PowerOfAttorney, child: PowerOfAttorney) -> str:
     return child.subdelegator_kind
 
 
+def _notary_registry(ctx: RuleContext, child: PowerOfAttorney, answer: NotaryAnswer) -> Finding:
+    """Ответ реестра нотариальных действий по нотариально удостоверенной дочерней МЧД.
+
+    О нотариальной отмене третьи лица считаются извещёнными на следующий день после внесения сведений в реестр
+    (п. 1 ст. 189 ГК РФ). Отмена, внесённая раньше дня операции, опровергает, как отмена в реестре ФНС у R-REG-001.
+    Внесённая в день операции — разбор: извещённым банк считается только со следующего дня. Внесённая позже
+    операции — разбор, как поздняя отмена у R-REG-001. Отмена без даты внесения, «не найдено» и нераспознанный
+    ответ — тоже разбор.
+    """
+    on = ctx.case.operation.on_date
+    number = child.number
+    ref = EvidenceRef(
+        f"notary:{ctx.ports.notary.name}",
+        sha256_json({"number": number, "notary": child.notary_reg_number, **answer.as_dict()}),
+        f"notary:{number}",
+        quote=answer.status.value,
+    )
+    refs = [child.ref("document"), ref]
+    entry = answer.entry_date
+    if answer.status is NotaryStatus.VALID:
+        text = (
+            f"МЧД {number}: {_FORM_TEXT['notarized']} (п. 3 ст. 187 ГК РФ), по реквизитам в МЧД; "
+            "сверено с реестром нотариальных действий, сведений об отмене нет"
+        )
+        return ctx.emit("R-SUB-010", E.INFO, text, refs)
+    if answer.status is NotaryStatus.REVOKED and entry is not None and entry < on:
+        text = (
+            f"МЧД {number} отменена по данным реестра нотариальных действий: сведения об отмене внесены "
+            f"{entry:%d.%m.%Y}, третьи лица считаются извещёнными с {entry + timedelta(days=1):%d.%m.%Y} "
+            "(п. 1 ст. 189 ГК РФ)"
+        )
+        return ctx.emit("R-SUB-010", E.REFUTES, text, refs)
+    if answer.status is NotaryStatus.REVOKED and entry == on:
+        why = (
+            f"сведения о нотариальной отмене внесены в реестр нотариальных действий в день операции {on:%d.%m.%Y}, "
+            "а третьи лица считаются извещёнными со следующего дня (п. 1 ст. 189 ГК РФ): знал ли банк об отмене "
+            "до операции, решает сотрудник"
+        )
+    elif answer.status is NotaryStatus.REVOKED and entry is not None:
+        why = (
+            f"сведения о нотариальной отмене внесены в реестр нотариальных действий {entry:%d.%m.%Y}, после даты "
+            f"операции {on:%d.%m.%Y}: действие на дату операции реестр не подтверждает"
+        )
+    elif answer.status is NotaryStatus.REVOKED:
+        why = (
+            "реестр нотариальных действий сообщил об отмене без даты внесения сведений: к дате операции отмену "
+            "не привязать (п. 1 ст. 189 ГК РФ)"
+        )
+    elif answer.status is NotaryStatus.NOT_FOUND:
+        why = (
+            f"в реестре нотариальных действий нет удостоверения этой МЧД нотариусом {child.notary_reg_number}: "
+            "подлинность удостоверения сотрудник сверяет у нотариуса"
+        )
+    else:
+        why = "ответ реестра нотариальных действий не распознан, сведения об удостоверении нужно перепроверить"
+    return ctx.emit("R-SUB-010", E.NEEDS_REVIEW, f"МЧД {number}: {why}", refs)
+
+
 @rule("R-SUB-010")
 def sub_form(ctx: RuleContext) -> list[Finding]:
     """П. 3 ст. 187 ГК РФ: доверенность в порядке передоверия удостоверяется нотариально.
@@ -1652,7 +1787,10 @@ def sub_form(ctx: RuleContext) -> list[Finding]:
     берётся из самой МЧД: в ветви ``Передов`` его задаёт элемент внутри ``ПередПолн``, иначе это представитель
     по родительской доверенности и его вид задаёт элемент внутри ``Пред``. Если оба источника есть и расходятся,
     вид не определяется.
-    Нотариальное удостоверение — элемент ``СвНотУд`` дочерней МЧД с реквизитами, обязательными по XSD.
+    Нотариальное удостоверение — элемент ``СвНотУд`` дочерней МЧД с реквизитами, обязательными по XSD. Его
+    сверяет реестр нотариальных действий (порт ``NotaryRegistryPort``) по номеру МЧД и регистрационному номеру
+    нотариуса, что значит ответ — в ``_notary_registry``. Реестр не ответил («не проверено») — справка по
+    реквизитам в МЧД, как до подключения порта.
     Со слов клиента вид передоверителя не принимается. Отметку ``subdelegation_forms`` = ``notarized``
     принимает только профиль demo: у неё нет документа-основания.
     """
@@ -1661,6 +1799,10 @@ def sub_form(ctx: RuleContext) -> list[Finding]:
     for _, parent, child in _pairs(ctx.chain):
         kind = _subdelegator_kind(parent, child)
         if child.notarized:
+            answer = ctx.notary(child)
+            if answer.status is not NotaryStatus.NOT_CHECKED:
+                out.append(_notary_registry(ctx, child, answer))
+                continue
             form = "notarized"
             source = "по реквизитам в МЧД; с реестром нотариальных действий не сверялось"
         elif kind in ("legal_entity", "branch"):

@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -18,7 +18,14 @@ from mandat.domain.graph import AuthorityChain, build_chain
 from mandat.domain.model import Case, EvidenceRef, Finding, PowerOfAttorney
 from mandat.domain.verdict import CHECK_LABEL_RU, VERDICT_LABEL_RU, LegalEffect, Verdict, fold, get_profile
 from mandat.domain.verdict_oracle import oracle_verdict
-from mandat.ports import FixtureBankruptcy, FixtureRegistry, NotConnectedSignature, Ports
+from mandat.ports import (
+    FixtureBankruptcy,
+    FixtureEgrul,
+    FixtureNotaryRegistry,
+    FixtureRegistry,
+    NotConnectedSignature,
+    Ports,
+)
 from mandat.rules.approvals import Approvals, effective_pack
 from mandat.rules.checks import RuleContext, run_rules
 from mandat.rules.classifier import Classifier, default_classifier
@@ -149,14 +156,25 @@ def _stand(profile: str, notes: list[str]) -> list[str]:
     return notes
 
 
-def stand_notes(ports: Ports, catalog: OperationCatalog, classifier: Classifier) -> list[str]:
-    """Честная плашка стенда: что в этой проверке заглушка, а не система банка."""
+def stand_notes(
+    ports: Ports, catalog: OperationCatalog, classifier: Classifier, *, notary_answered: bool = False
+) -> list[str]:
+    """Честная плашка стенда: что в этой проверке заглушка, а не система банка.
+
+    ``notary_answered`` — заглушка реестра нотариальных действий дала ответ по МЧД кейса: без ответа отчёт и так
+    пишет, что с реестром не сверялось.
+    """
     notes = []
     if getattr(ports.registry, "is_stub", False):
         notes.append("Реестр МЧД — заглушка: статусы взяты из пакета кейса, а не из реестра ФНС")
     if getattr(ports.signature, "is_stub", False):
         notes.append("КЭП не проверялась: СКЗИ не подключены. Подпись Ed25519 — не ГОСТ и не внешний контроль W3C")
-    notes.append("ЕГРЮЛ — сведения из пакета кейса в нормализованном JSON, а не ответ ФНС")
+    if notary_answered and getattr(ports.notary, "is_stub", False):
+        notes.append("Реестр нотариальных действий — заглушка: ответ взят из пакета кейса, а не из ЕИС нотариата")
+    if ports.egrul is None or isinstance(ports.egrul, FixtureEgrul):
+        notes.append("ЕГРЮЛ — сведения из пакета кейса в нормализованном JSON, а не ответ ФНС")
+    elif getattr(ports.egrul, "is_stub", False):
+        notes.append("ЕГРЮЛ не подключён: выписки нет, руководитель по ЕГРЮЛ не подтверждается")
     if catalog.synthetic_codes or classifier.synthetic:
         notes.append("Коды полномочий синтетические (SYN-…), а не коды классификатора из ЕСНСИ")
     return notes
@@ -167,11 +185,19 @@ def default_ports(case: Case) -> Ports:
         registry=FixtureRegistry(case.registry),
         signature=NotConnectedSignature(),
         bankruptcy=FixtureBankruptcy(case.bankruptcy),
+        notary=FixtureNotaryRegistry(case.notary_registry),
+        egrul=FixtureEgrul(case.egrul),
     )
 
 
-def _untrusted(case: Case, chain: AuthorityChain, ports: Ports, trusted: frozenset[str]) -> list[Finding]:
-    """В strict фикстура не закрывает обязательный источник. Клиентский JSON это поле не задаёт."""
+def _untrusted(
+    case: Case, chain: AuthorityChain, ports: Ports, trusted: frozenset[str], *, notary_answered: bool = False
+) -> list[Finding]:
+    """В strict фикстура не закрывает обязательный источник. Клиентский JSON это поле не задаёт.
+
+    Реестр нотариальных действий проверяется, только если он ответил по МЧД кейса: без ответа R-SUB-010 и так
+    пишет, что удостоверение с реестром не сверялось.
+    """
     ref = EvidenceRef("source-trust", "0" * 64, "strict-gate")
     out: list[Finding] = []
     applicable = chain.applicable_checks(case)
@@ -206,6 +232,18 @@ def _untrusted(case: Case, chain: AuthorityChain, ports: Ports, trusted: frozens
                 LegalEffect.NOT_VERIFIED,
                 "Профиль strict: сведения о банкротстве не из доверенного источника (ЕФРСБ)",
                 "порт ЕФРСБ",
+                (ref,),
+            )
+        )
+    if notary_answered and "notary" not in trusted:
+        # Ответ реестра нотариальных действий из манифеста — слова клиента, а не ответ ЕИС нотариата.
+        out.append(
+            Finding(
+                "R-SUB-010",
+                "subdelegation",
+                LegalEffect.NOT_VERIFIED,
+                "Профиль strict: сведения реестра нотариальных действий не из доверенного источника (ЕИС нотариата)",
+                "порт реестра нотариальных действий",
                 (ref,),
             )
         )
@@ -252,6 +290,11 @@ def verify_case(
     pack, approval_notes = effective_pack(pack or default_pack(), now or datetime.now(UTC), approvals, catalog.sha256)
     classifier = classifier or default_classifier()
     ports = ports or default_ports(case)
+    if ports.egrul is not None:
+        # Выписку даёт порт ЕГРЮЛ: адаптер банка в пилоте, на стенде — выписка из пакета кейса.
+        snapshot = ports.egrul.snapshot(case.organization.inn, case.operation.on_date)
+        if snapshot is not case.egrul:
+            case = replace(case, egrul=snapshot)
     chain = build_chain(case, max_links=int(pack.get("R-SUB-008").param("max_chain_links")))
     ctx = RuleContext(
         case=case,
@@ -267,7 +310,7 @@ def verify_case(
     )
     findings = run_rules(ctx)
     if prof.name == "strict":
-        findings.extend(_untrusted(case, chain, ports, trusted_sources))
+        findings.extend(_untrusted(case, chain, ports, trusted_sources, notary_answered=ctx.notary_answered))
     findings.extend(f for f in (advisory or []) if f.origin == "advisory")
     findings.sort(key=lambda f: (_SEVERITY[f.effect], f.rule_id, f.finding_id))
     applicable = set(chain.applicable_checks(case))
@@ -320,7 +363,7 @@ def verify_case(
         rule_pack=pack.summary(),
         catalog={"catalog_id": catalog.catalog_id, "version": catalog.version, "sha256": catalog.sha256},
         classifier=classifier.summary(),
-        stand=tuple(_stand(prof.name, stand_notes(ports, catalog, classifier))),
+        stand=tuple(_stand(prof.name, stand_notes(ports, catalog, classifier, notary_answered=ctx.notary_answered))),
         objection=objection,
         generated_at=(now or datetime.now(UTC)).isoformat(timespec="seconds"),
         conclusions=ctx.conclusion_match.section() if ctx.conclusion_match is not None else None,

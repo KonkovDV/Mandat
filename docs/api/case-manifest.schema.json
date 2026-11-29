@@ -37,7 +37,7 @@
       "additionalProperties": false,
       "properties": {
         "code": {"type": "string", "minLength": 1, "examples": ["PAYMENT_SIGN", "STATEMENT_VIEW", "REQUISITES_CHANGE", "USER_ADMIN"]},
-        "date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "date": {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
         "amount_rub": {"type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991, "description": "Целые рубли; дробь и boolean не принимаются; не больше 2**53 − 1 (RFC 7493)"},
         "counterparty_inn": {"$ref": "#/$defs/text"}
       }
@@ -70,16 +70,36 @@
             "additionalProperties": false,
             "properties": {
               "status": {"type": "string"},
-              "event_date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
-              "observed_at": {"type": "string", "format": "date-time", "pattern": "(Z|[+-]\\d{2}:\\d{2})$"},
-              "principal_inn": {"type": "string", "pattern": "^\\d{10}(\\d{2})?$"},
-              "representative_inn": {"type": "string", "pattern": "^\\d{10}(\\d{2})?$"}
+              "event_date": {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+              "observed_at": {"type": "string", "format": "date-time", "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"},
+              "principal_inn": {"type": "string", "pattern": "^[0-9]{10}([0-9]{2})?$"},
+              "representative_inn": {"type": "string", "pattern": "^[0-9]{10}([0-9]{2})?$"}
             }
           }
         ]
       }
     },
     "bankruptcy": {"type": "object", "additionalProperties": {"type": "string"}},
+    "notary_registry": {
+      "type": "object",
+      "description": "Стенд: ответ реестра нотариальных действий по номеру нотариально удостоверенной МЧД (valid, revoked, not_found). Строка статуса или объект; entry_date — дата внесения сведений об отмене, notary — регистрационный номер нотариуса (РегНомНот)",
+      "propertyNames": {"pattern": "[^\\s{}]"},
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "string"},
+          {
+            "type": "object",
+            "required": ["status"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {"type": "string"},
+              "entry_date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+              "notary": {"type": "string", "minLength": 5, "maxLength": 13}
+            }
+          }
+        ]
+      }
+    },
     "charter_disposition": {"enum": ["no_applicable_restriction", null]},
     "subdelegation_forms": {
       "type": "object",

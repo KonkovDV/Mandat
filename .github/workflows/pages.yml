@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # На PR новая сборка отменяет старую; на main публикация не прерывается (рекомендация GitHub Pages).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Загрузка и публикация — в двух задачах: в одной задаче upload-pages-artifact и deploy-pages v5 гоняются
 # за артефакт («No artifacts named github-pages»).

@@ -694,8 +694,11 @@
       return;
     }
     const c = reply.data.client;
+    const terms = reply.data.rollover;
     $("#registry-client").textContent = c.name + ", ОГРН " + c.ogrn + ", устав sha256 " + c.charter_sha256.slice(0, 12) +
-      "…: заключение пишет оператор, утверждает юрист сессии " + reply.data.lawyer + ", строгий профиль применяет его, пока устав тот же.";
+      "…: заключение пишет оператор, утверждает юрист сессии " + reply.data.lawyer + ", строгий профиль применяет его, пока устав тот же." +
+      (terms ? " Реестр стенда общий: запись посетителя хранится " + String(terms.ttl_hours).replace(".", ",") + " ч, а при " +
+        terms.cap + " записях новый черновик вытесняет самую старую." : "");
     if (!reply.data.items.length) target.append(el("p", "note", "Заключений по этому уставу ещё нет: запишите черновик."));
     reply.data.items.forEach((item) => target.append(conclusionCard(item)));
   }

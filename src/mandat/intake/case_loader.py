@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from mandat.domain.identifiers import normalize_poa_number
+from mandat.domain.identifiers import ascii_digits, normalize_poa_number
 from mandat.domain.model import Case, IntakeError, Operation, Organization, Person, TextDocument
 from mandat.intake.egrul import EgrulError, parse_egrul
 from mandat.intake.emchd import EmchdError
@@ -76,7 +76,7 @@ class ParseCache:
 
 def _cache_size() -> int:
     raw = os.environ.get("MANDAT_PARSE_CACHE", "").strip()
-    return int(raw) if raw.isdigit() else 2048
+    return int(raw) if ascii_digits(raw) else 2048
 
 
 PARSE_CACHE = ParseCache(_cache_size())
@@ -100,6 +100,7 @@ MANIFEST_FIELDS = frozenset(
         "documents",
         "registry",
         "bankruptcy",
+        "notary_registry",
         "charter_disposition",
         "subdelegation_forms",
     }
@@ -167,7 +168,7 @@ def _iso_day(value: Any) -> bool:
 
 
 _REGISTRY_KEYS = {"status", "event_date", "observed_at", "principal_inn", "representative_inn"}
-_INN = re.compile(r"\d{10}(\d{2})?")
+_INN = re.compile(r"[0-9]{10}([0-9]{2})?")  # только цифры ASCII, как у inn_valid
 
 
 def _registry_entries(value: Any) -> dict[str, str | dict[str, str]]:
@@ -218,6 +219,47 @@ def _registry_entries(value: Any) -> dict[str, str | dict[str, str]]:
                     raise CaseError(f"registry[{number}].{key}: 10 или 12 цифр")
                 clean[key] = inn
         out[poa_key] = clean
+    return out
+
+
+_NOTARY_KEYS = {"status", "entry_date", "notary"}
+
+
+def _notary_entries(value: Any) -> dict[str, str | dict[str, str]]:
+    """Реестр нотариальных действий в манифесте: номер МЧД -> статус или {status, entry_date?, notary?}.
+
+    ``entry_date`` — дата внесения сведений об отмене в реестр (ГГГГ-ММ-ДД), ``notary`` — регистрационный номер
+    нотариуса (``РегНомНот``, 5–13 знаков по XSD), с которым удостоверение записано в реестре. Слово статуса здесь
+    не сверяется, как и у ``bankruptcy``: незнакомое или служебное значение адаптер передаёт правилу как «не
+    распознано», а не как сведения реестра. Неразборчивая запись — ошибка кейса, а не «нет сведений».
+    """
+    out: dict[str, str | dict[str, str]] = {}
+    if value is None:
+        return out
+    if not isinstance(value, dict):
+        raise CaseError("notary_registry должен быть объектом: номер МЧД -> ответ реестра нотариальных действий")
+    for number, entry in value.items():
+        key = normalize_poa_number(number)
+        if key is None:
+            raise CaseError("notary_registry: номер МЧД не указан")
+        if key in out:
+            raise CaseError("notary_registry: одна МЧД записана несколькими ключами разного написания")
+        if not isinstance(entry, dict):
+            out[key] = str(entry)
+            continue
+        if set(entry) - _NOTARY_KEYS or not isinstance(entry.get("status"), str):
+            raise CaseError("notary_registry: запись — строка статуса или объект с полями status, entry_date, notary")
+        clean = {"status": entry["status"]}
+        if "entry_date" in entry:
+            if not _iso_day(entry["entry_date"]):
+                raise CaseError("notary_registry: entry_date — ГГГГ-ММ-ДД")
+            clean["entry_date"] = entry["entry_date"]
+        if "notary" in entry:
+            notary = entry["notary"]
+            if not isinstance(notary, str) or not 5 <= len(notary) <= 13:
+                raise CaseError("notary_registry: notary — регистрационный номер нотариуса из МЧД, 5–13 знаков")
+            clean["notary"] = notary
+        out[key] = clean
     return out
 
 
@@ -366,6 +408,7 @@ def load_case_from_manifest(manifest: dict[str, Any], read: Callable[[dict[str, 
         paper_poas=tuple(papers),
         registry=_registry_entries(manifest.get("registry")),
         bankruptcy=_registry(manifest.get("bankruptcy"), "bankruptcy"),
+        notary_registry=_notary_entries(manifest.get("notary_registry")),
         intake_errors=tuple(errors),
         inputs=tuple(inputs),
         charter_disposition=_disposition(manifest.get("charter_disposition")),

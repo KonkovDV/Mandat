@@ -89,7 +89,8 @@ def pytest_summary() -> dict:
 
 
 # Исходники, от которых зависят числа в evidence.json. Сам evidence.json и документы сюда не входят.
-SOURCE_DIRS = ("src", "tests", "scripts", "examples")
+# Всё, что меняет результат: код, тесты, сценарии, примеры, политики Cedar, зависимости и настройки пакета.
+SOURCE_DIRS = ("src", "tests", "scripts", "examples", "policies", "requirements", "pyproject.toml")
 
 
 def source_digest() -> str:
@@ -148,14 +149,43 @@ def verify_source() -> int:
     return 0
 
 
+def verify_run(junit_path: str) -> int:
+    """Сверить evidence.json с прогоном тестов в CI: число прошедших и собранных тестов должно совпасть.
+
+    Хеш исходников и счётчик тестов в evidence.json пишутся при сборке на машине автора; этот шаг не даёт
+    выдать за результат число, которое CI на тех же исходниках не получил.
+    """
+    from xml.etree.ElementTree import parse  # noqa: PLC0415, S405 - отчёт pytest из этого же прогона
+
+    suite = parse(junit_path).getroot()  # noqa: S314
+    node = suite if suite.tag == "testsuite" else suite.find("testsuite")
+    assert node is not None, "в отчёте JUnit нет testsuite"
+    total, skipped = int(node.get("tests", 0)), int(node.get("skipped", 0))
+    bad = int(node.get("failures", 0)) + int(node.get("errors", 0))
+    passed = total - skipped - bad
+    tests = json.loads((ROOT / "evidence.json").read_text(encoding="utf-8")).get("tests") or {}
+    recorded = (int(tests.get("passed") or 0), int(tests.get("collected") or 0))
+    if bad or recorded != (passed, total):
+        print(
+            f"evidence.json: прошло {recorded[0]} из {recorded[1]}, а в этом прогоне — {passed} из {total} "
+            f"(упало {bad}). Пересоберите: make evidence"
+        )
+        return 1
+    print(f"evidence.json совпадает с прогоном CI: {passed} из {total} тестов")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-tests", action="store_true")
     parser.add_argument("--per-defect", type=int, default=6)
     parser.add_argument("--verify-source", action="store_true")
+    parser.add_argument("--verify-run", metavar="JUNIT", help="сверить evidence.json с отчётом JUnit прогона CI")
     args = parser.parse_args()
     if args.verify_source:
         return verify_source()
+    if args.verify_run:
+        return verify_run(args.verify_run)
     stray = untracked_sources()
     if stray:
         shown = ", ".join(stray[:5]) + (" …" if len(stray) > 5 else "")

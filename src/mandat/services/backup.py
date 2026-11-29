@@ -40,7 +40,7 @@ from mandat.audit import journal
 
 KEEP = 14
 MOSCOW = ZoneInfo("Europe/Moscow")
-NAME = re.compile(r"mandat-(\d{8}-\d{6})(?:-(\d+))?")
+NAME = re.compile(r"mandat-([0-9]{8}-[0-9]{6})(?:-([0-9]+))?")
 SQLITE_MAGIC = b"SQLite format 3\x00"
 SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
 # Недособранная копия старше этого брошена упавшим запуском: её можно удалить, она никому не нужна.
@@ -81,7 +81,7 @@ class BackupResult:
 
 
 def _transient(name: str) -> str | None:
-    if name.endswith(".lock"):
+    if name.endswith((".lock", ".lock.wait")):
         return "блокировка"
     if name.endswith(".tmp"):
         return "временный файл"

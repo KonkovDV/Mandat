@@ -8,22 +8,23 @@
 |---|---|
 | Пакет | `mandat-rules-ru`, версия `2026.10.2` |
 | Группа проверок | Передоверие (`subdelegation`) |
-| Возможные эффекты | справка, на разбор |
+| Возможные эффекты | справка, опровергает, на разбор, не проверено |
 | Следующий шаг сотрудника | Запросить нотариальное удостоверение передоверия или документ о статусе передоверителя |
 | Подразделение | Юридическая служба |
 | Параметры банка (подписью не покрываются) | — |
 | Реализация | `src/mandat/rules/checks.py::sub_form` |
-| Тесты | `test_subdelegation_without_form_evidence_goes_to_review`, `test_notarized_mark_is_accepted_only_in_demo`, `test_subdelegator_kind_is_not_taken_from_the_client`, `test_subdelegator_kind_comes_from_the_parent_poa`, `test_notarization_is_read_from_the_child_poa`, `test_notarization_without_details_is_not_accepted`, `test_subdelegator_kind_conflicting_with_the_parent_is_unknown` |
+| Тесты | `test_subdelegation_without_form_evidence_goes_to_review`, `test_notarized_mark_is_accepted_only_in_demo`, `test_subdelegator_kind_is_not_taken_from_the_client`, `test_subdelegator_kind_comes_from_the_parent_poa`, `test_notarization_is_read_from_the_child_poa`, `test_notarization_without_details_is_not_accepted`, `test_subdelegator_kind_conflicting_with_the_parent_is_unknown`, `test_not_connected_notary_port_leaves_the_report_unchanged`, `test_notary_registry_confirms_notarization`, `test_notary_revocation_before_the_operation_refutes_like_the_fns_registry`, `test_notary_revocation_on_the_operation_day_goes_to_review`, `test_notary_revocation_after_the_operation_goes_to_review`, `test_notary_registry_not_found_goes_to_review`, `test_client_notary_answer_is_not_trusted_in_strict` |
 
 ## Норма
 
-ГК РФ, ст. 187 п. 3: доверенность, выдаваемая в порядке передоверия, должна быть нотариально удостоверена, кроме передоверия юридическими лицами, руководителями филиалов и представительств
+ГК РФ, ст. 187 п. 3: доверенность, выдаваемая в порядке передоверия, должна быть нотариально удостоверена, кроме передоверия юридическими лицами, руководителями филиалов и представительств; ст. 189 п. 1: сведения о совершённой в нотариальной форме отмене доверенности вносятся в реестр нотариальных действий, третьи лица считаются извещёнными о ней на следующий день после внесения
 
 Источник по [трассировке норм](../TRACEABILITY.md#источники-норм-и-глубина-их-проверки):
 
 | Источник | Редакция и сила | Как проверен |
 |---|---|---|
 | ГК РФ, ст. 187 | действующая; текст в КонсультантПлюс | текст прочитан в октябре 2026; ссылки на пункты 1, 3, 4, 6, 7 в `rules.json` сверены с ним |
+| ГК РФ, ст. 189 | ред. от 10.06.2026 с изм. от 22.10.2026 по КонсультантПлюс | п. 1 прочитан 29.11.2026: нотариальная отмена вносится в реестр нотариальных действий, третьи лица считаются извещёнными на следующий день после внесения (абз. 2 и 6 в ред. 402-ФЗ) — это моделирует R-SUB-010; п. 2 — по записи в `docs/REGULATORY.md` |
 | XSD EMCHD_1 (`ON_EMCHD_1_928_00_01_01_01`) | открытые копии, sha256 в `SOURCE_LEDGER.md` | прочитана целиком машинно (пути, обязательность, перечни) |
 
 ## Дословная цитата нормы
@@ -46,7 +47,7 @@
 
 Подпись ставится под хешем утверждаемого текста правила: группа, название, норма и эффекты (`rules/approvals.py::rule_text_sha256`). Правка любого из них меняет хеш и снимает утверждение.
 
-`4784ebe0563629b8fcae30b6a679ae8ec1574b015870504782f76c2cd7322c3a`
+`1244a2ed82be9736c5f0de0a115f8a8560ad3dc802fdbb67915c4248d64d8bfe`
 
 - [ ] Утверждаю: подписать запись утверждения с этим хешем ([как утвердить](../../LEGAL_REVIEW.md#как-утвердить-правило)).
 - [ ] Утверждаю с правкой: правило меняется, получает новый хеш и новую карточку. Правка: ____________

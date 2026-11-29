@@ -17,6 +17,7 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
@@ -26,6 +27,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from mandat.api import conclusions as conclusion_api
 from mandat.api.storage import Store
 from mandat.audit.attestation import NONCE_MIN_CHARS
 from mandat.console import analytics, extra_origins, secure_cookie
@@ -96,8 +98,14 @@ EVAL_MAX_CASES = 50
 EVAL_CACHE_SECONDS = 600.0
 # Сколько ждать справку модели: дольше — пояснение из фактов отчёта, а не ожидание.
 MODEL_DEADLINE_SECONDS = 8.0
+# Неудач модели по содержанию подряд, после которых модель на паузе только для этой сессии, и длина паузы.
+SESSION_MODEL_STRIKES = 3
+SESSION_MODEL_PAUSE_SECONDS = 120.0
 # Удостоверений на одну сессию: каждое — запись в реестре статусов стенда.
 DBO_PER_SESSION = 20
+# Квоты адреса за час (Sessions.spend): новые сессии адреса не обходят квоты одной сессии.
+DBO_PER_CLIENT_HOUR = 60
+DRAFTS_PER_CLIENT_HOUR = 30
 REVIEW_ACTIONS = {"open": "reviewer", "request_docs": "reviewer", "accept": "reviewer", "reject": "reviewer"}
 REVIEW_ACTIONS |= {"close": "reviewer", "appeal": "operator"}
 # Реестр заключений: черновик пишет оператор сессии, утверждает и отзывает юрист сессии (два разных лица).
@@ -263,6 +271,35 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
     async def console_problem(request: Request, exc: ConsoleProblem) -> JSONResponse:
         return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=exc.headers)
 
+    def forget(case_ids: list[str], cause: str) -> None:
+        """Кейсы, которых больше не видит ни одна сессия, уходят из хранилища API целиком (``api/app.py``)."""
+        drop = getattr(app.state, "forget_cases", None)
+        if case_ids and drop is not None:
+            drop(case_ids, cause)
+
+    sessions.on_drop = lambda gone: forget(gone.case_ids(), "session")
+
+    def remember(session: Session, case_id: str, title: str, source: Any) -> None:
+        forget(sessions.remember(session, case_id, title, source), "dropped")
+
+    def quota(request: Request, kind: str, limit: int, what: str) -> None:
+        if not sessions.spend(_client(request), kind, limit):
+            raise ConsoleProblem(429, f"с одного адреса не больше {limit} {what} в час", {"Retry-After": "600"})
+
+    def strike(session: Session) -> Callable[[str | None], None]:
+        """Исход вызова модели для сессии: неудачи по содержанию подряд ставят модель на паузу только ей."""
+
+        def record(kind: str | None) -> None:
+            if kind is None:
+                session.model_strikes = 0
+                return
+            session.model_strikes += 1
+            if session.model_strikes >= SESSION_MODEL_STRIKES:
+                session.model_strikes = 0
+                session.model_paused_until = time.time() + SESSION_MODEL_PAUSE_SECONDS
+
+        return record
+
     def limited(request: Request, bucket: str, per_min: int) -> None:
         if not store.allow(f"console:{bucket}:{_client(request)}", per_min):
             raise ConsoleProblem(429, "слишком часто: повторите через минуту", {"Retry-After": "60"})
@@ -355,7 +392,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         fresh = found is None
         if found is None:
             limited(request, "session", SESSION_PER_MIN)
-            found = sessions.create()
+            found = sessions.create(_client(request))
         state, _ = model_client()
         response = JSONResponse(
             {
@@ -407,7 +444,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if not reply.ok:
             return passthrough(reply)
         report = reply.json()
-        session.remember(str(report["case_id"]), title, source)
+        remember(session, str(report["case_id"]), title, source)
         return JSONResponse({**summary(report), "title": title, "elapsed_ms": elapsed, "cases": session.cases})
 
     @app.get(f"{PREFIX}/api/report/{{case_id}}", include_in_schema=False)
@@ -443,12 +480,17 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if body.get("use_model") is True and state.enabled and case is not None:
             # Тот же обезличенный запрос модель читает один раз: принятый ответ берётся из кэша без лимита и слота.
             advice = await run_in_threadpool(cached_advice, case, client)
-            if advice is None and not store.allow(f"console:model:{_client(request)}", MODEL_PER_MIN):
+            if advice is None and session.model_paused_until > time.time():
+                wait = max(1, int(session.model_paused_until - time.time()))
+                paused = f"модель на паузе для этой сессии после неудачных ответов подряд ещё {wait} с"
+                advice = {"label": ADVICE_LABEL, "error": f"{paused}: пояснение собрано из фактов отчёта"}
+                advice["paused"] = "session"
+            elif advice is None and not store.allow(f"console:model:{_client(request)}", MODEL_PER_MIN):
                 busy = "модель отвечает другим сотрудникам: пояснение собрано из фактов отчёта"
                 advice = {"label": ADVICE_LABEL, "error": busy, "busy": True}
             elif advice is None:
                 try:
-                    task = run_in_threadpool(model_advice, case, client, MODEL_DEADLINE_SECONDS)
+                    task = run_in_threadpool(model_advice, case, client, MODEL_DEADLINE_SECONDS, strike(session))
                     advice = await asyncio.wait_for(task, MODEL_DEADLINE_SECONDS)
                 except TimeoutError:
                     late = f"модель не ответила за {MODEL_DEADLINE_SECONDS:g} с: пояснение собрано из фактов отчёта"
@@ -514,7 +556,11 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             return passthrough(reply)
         mine = {session.principal_name(role) for role in ("operator", "reviewer")}
         items = [{**item, "mine": item.get("author") in mine} for item in reply.json()["items"][:20]]
-        return JSONResponse({"client": client, "items": items, "lawyer": session.principal_name("reviewer")})
+        rollover = getattr(app.state, "registry_rollover", None)
+        terms = None if rollover is None else {"ttl_hours": rollover.hours, "cap": conclusion_api.MAX_PER_OGRN}
+        return JSONResponse(
+            {"client": client, "items": items, "lawyer": session.principal_name("reviewer"), "rollover": terms}
+        )
 
     @app.post(f"{PREFIX}/api/conclusions", include_in_schema=False)
     async def registry_draft(request: Request) -> JSONResponse:
@@ -526,6 +572,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             raise ConsoleProblem(422, "вывод: no_restriction или threshold; основание — непустой текст")
         if session.drafts >= REGISTRY_DRAFTS_PER_SESSION:
             raise ConsoleProblem(429, f"в одной сессии не больше {REGISTRY_DRAFTS_PER_SESSION} черновиков")
+        quota(request, "drafts", DRAFTS_PER_CLIENT_HOUR, "черновиков заключений")
         client = registry_client()
         until = bank_today()
         payload = {
@@ -553,7 +600,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if not reply.ok:
             return passthrough(reply)
         report = reply.json()
-        session.remember(str(report["case_id"]), "Реестр: кейс 01_ok в строгом профиле", {"demo": REGISTRY_CASE})
+        remember(session, str(report["case_id"]), "Реестр: кейс 01_ok в строгом профиле", {"demo": REGISTRY_CASE})
         charter = [f for f in report.get("findings") or [] if str(f.get("rule_id")).startswith("R-CHR")]
         return JSONResponse(
             {
@@ -593,6 +640,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         await json_body(request)
         if session.issued >= DBO_PER_SESSION:
             raise ConsoleProblem(429, f"в одной сессии не больше {DBO_PER_SESSION} удостоверений")
+        quota(request, "dbo", DBO_PER_CLIENT_HOUR, "удостоверений")
         reply = await api(session, "operator", "POST", "/v1/cases", rebased_today(demo_manifest(DBO_CASE)))
         if not reply.ok:
             return passthrough(reply)
@@ -619,7 +667,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             operation=str(operation["code"]),
             operation_date=str(operation["date"]),
         )
-        session.remember(str(report["case_id"]), "ДБО: платёж сегодня", {"demo": DBO_CASE})
+        remember(session, str(report["case_id"]), "ДБО: платёж сегодня", {"demo": DBO_CASE})
         return JSONResponse(
             {
                 **summary(report),

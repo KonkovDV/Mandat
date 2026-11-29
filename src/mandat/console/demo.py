@@ -25,9 +25,10 @@ DBO_CASE = "14_old_director_charter_cleared"
 MAX_POAS = 3
 MAX_DOCUMENT_CHARS = 128 * 1024
 REGISTRY_STATUSES = ("active", "revoked", "unknown")
-_INN = re.compile(r"\d{10}(\d{2})?")
-_SNILS = re.compile(r"\d{3}-\d{3}-\d{3} \d{2}")
-_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Поля формы загрузки — только цифры ASCII: «٣» и «３» форма отвергает сама, а не загрузчик кейса позже.
+_INN = re.compile(r"[0-9]{10}([0-9]{2})?")
+_SNILS = re.compile(r"[0-9]{3}-[0-9]{3}-[0-9]{3} [0-9]{2}")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class UploadError(ValueError):

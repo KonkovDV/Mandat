@@ -10,6 +10,9 @@
 одна версия заключения — одно действие, повтор того же действия новой записи не даёт. В записи — отпечаток вывода
 (``payload_hash``), а основание и причина — свободный текст сотрудника — отпечатком ``journal.text_digest``.
 Функции возвращают новое тело записи; в хранилище его кладёт вызывающий по ожидаемой версии.
+
+Черновик, который записала учётная запись сессии консоли стенда, помечен ``visitor``: реестр стенда держит такие
+записи ограниченное время (``console/rollover.py``). Пометку ставит сервер по учётной записи, а не запрос.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ JOURNAL_ACTION = {
 }
 LIFECYCLE_ACTIONS = frozenset(JOURNAL_ACTION.values())
 APPLY_ACTION = "conclusion_apply"
+EVICT_ACTION = "conclusion_evict"
 # Срок черновика из кейса по умолчанию: год, юрист меняет его при подтверждении.
 DEFAULT_TERM_DAYS = 365
 RECHECK_REASON = "в кейсе клиента другая редакция устава"
@@ -71,6 +75,8 @@ class Actor:
     name: str
     role: str
     specialization: str | None = None
+    # Учётная запись сессии консоли стенда (``Principal.visitor``): её черновик — временная запись посетителя.
+    visitor: bool = False
 
     @property
     def lawyer(self) -> bool:
@@ -162,6 +168,39 @@ def _kinds(body: Mapping[str, Any]) -> list[str]:
     return [str(r.get("kind")) for r in body.get("restrictions") or [] if isinstance(r, Mapping)]
 
 
+def _mark_visitor(body: dict[str, Any], details: dict[str, Any], actor: Actor, now: datetime) -> None:
+    """Запись посетителя стенда: пометка и момент записи до микросекунды. По нему чистка реестра стенда находит
+    самую старую запись, даже если две записаны в одну секунду (``created_at`` — с точностью до секунды)."""
+    if actor.visitor:
+        body["visitor"] = True
+        body["visitor_since"] = now.isoformat(timespec="microseconds")
+        details["visitor"] = True
+
+
+def _check_author(actor: Actor) -> None:
+    if actor.role not in AUTHOR_ROLES:
+        raise ConclusionForbidden(f"роль {actor.role} заключения не записывает: черновик — operator или reviewer")
+
+
+def _content(fields: Mapping[str, Any], now: datetime, operations: Collection[str]) -> dict[str, Any]:
+    try:
+        return checked_content(fields, operations=operations, today=msk_day(now))
+    except ValueError as exc:
+        raise ConclusionInvalid(str(exc)) from exc
+
+
+def check_create(
+    fields: Mapping[str, Any], *, actor: Actor, now: datetime, operations: Collection[str]
+) -> dict[str, Any]:
+    """Проверка черновика без записи: роль автора и поля вывода — те же, что делает ``create``.
+
+    API зовёт её до того, как реестр стенда освободит место: черновик, который всё равно получит отказ, чужую
+    запись не вытесняет.
+    """
+    _check_author(actor)
+    return _content(fields, now, operations)
+
+
 def create(
     fields: Mapping[str, Any],
     *,
@@ -172,13 +211,9 @@ def create(
     journal_path: Path | None,
 ) -> dict[str, Any]:
     """Черновик, который автор написал сам: вывод полный и уже подтверждён автором, ждёт второго юриста."""
-    if actor.role not in AUTHOR_ROLES:
-        raise ConclusionForbidden(f"роль {actor.role} заключения не записывает: черновик — operator или reviewer")
+    _check_author(actor)
     _check_journal(journal_path)
-    try:
-        content = checked_content(fields, operations=operations, today=msk_day(now))
-    except ValueError as exc:
-        raise ConclusionInvalid(str(exc)) from exc
+    content = _content(fields, now, operations)
     body: dict[str, Any] = {
         "id": conclusion_id,
         **content,
@@ -203,6 +238,7 @@ def create(
         "max_amount_rub": content["max_amount_rub"],
         "valid_until": content["valid_until"],
     }
+    _mark_visitor(body, details, actor, now)
     _append(journal_path, "create", body, version=0, actor=actor, reason=content["basis"], details=details)
     return body
 
@@ -278,6 +314,7 @@ def draft_from_case(
         "proposals": len(proposals),
         "supersedes": body["supersedes"],
     }
+    _mark_visitor(body, details, actor, now)
     _append(journal_path, "create", body, version=0, actor=actor, reason=body["basis"], details=details)
     return body
 
@@ -438,6 +475,38 @@ def record_apply(
         case_id=case_id,
         payload_hash=report_hash,
         details=details,
+    )
+
+
+def record_evict(
+    journal_path: Path,
+    conclusion_id: str,
+    body: Mapping[str, Any],
+    version: int,
+    *,
+    actor: str,
+    reason: str,
+    details: Mapping[str, Any],
+) -> None:
+    """Запись посетителя стенда уходит из реестра (``console/rollover.py``): номер, версия и отпечаток вывода.
+
+    ``reason`` — постоянный текст причины, а не слова сотрудника: основания и автора в записи нет, ПДн тоже.
+    """
+    journal.append(
+        journal_path,
+        action=EVICT_ACTION,
+        actor=actor,
+        role="system",
+        case_id=conclusion_id,
+        payload_hash=content_sha256(body),
+        reason=reason,
+        details={
+            "version": version,
+            "ogrn": body.get("ogrn"),
+            "status": body.get("status"),
+            "created_at": body.get("created_at"),
+            **details,
+        },
     )
 
 

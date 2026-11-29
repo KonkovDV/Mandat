@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 from pathlib import Path
@@ -424,7 +425,8 @@ def test_sealed_store_from_the_environment_keeps_the_basis_unreadable(tmp_path, 
     manifest = _manifest()
     approved = _approved(client, manifest)
     assert approved["basis"] == BASIS
-    rows = sqlite3.connect(db).execute("SELECT body FROM conclusions").fetchall()
+    with contextlib.closing(sqlite3.connect(db)) as con:
+        rows = con.execute("SELECT body FROM conclusions").fetchall()
     assert rows and all("директор" not in row[0] and '"sealed"' in row[0] for row in rows)
     assert [r["id"] for r in _check(client, manifest)["charter_conclusions"]["applied"]] == [approved["id"]]
 

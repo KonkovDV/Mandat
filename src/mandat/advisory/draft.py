@@ -43,6 +43,9 @@ def propose(case: Case) -> Proposal:
         raw, seen = llm.charter_candidates(case)
     except llm.LlmDisabled:
         return Proposal("case", (), "модель не подключена: проект пуст, юрист заполняет его сам")
+    except llm.ModelInputTooLong as exc:
+        note = f"строк устава о полномочиях — {exc.chars} знаков, больше {llm.MAX_MODEL_CHARS}: модель не вызывается"
+        return Proposal("case", (), f"{note}, проект пуст, юрист заполняет его сам")
     except Exception as exc:  # noqa: BLE001 — сеть, тайм-аут, адрес не из списка, ответ не по формату
         return Proposal("case", (), f"модель не ответила ({type(exc).__name__}): проект пуст, юрист заполняет его сам")
     finally:

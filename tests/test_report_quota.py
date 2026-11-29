@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -105,7 +106,8 @@ def test_old_sqlite_file_gets_the_review_flag(tmp_path):
     db.commit()
     db.close()
     SQLiteStore(path)
-    rows = dict(sqlite3.connect(path).execute("SELECT case_id, held FROM reviews").fetchall())
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        rows = dict(db.execute("SELECT case_id, held FROM reviews").fetchall())
     assert rows == {"open": 1, "done": 0, "sealed": 1}  # признак не прочитать — отчёт держится
 
 
