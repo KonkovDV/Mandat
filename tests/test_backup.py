@@ -108,6 +108,60 @@ def test_copies_taken_while_the_journal_is_written_verify(tmp_path):
         assert result.ok and result.journals[0]["ok"] and result.journals[0]["records"] >= 3
 
 
+def test_backup_gets_the_journal_lock_from_a_writer_in_a_tight_loop(tmp_path):
+    # Писатель без пауз сразу забирал lock снова; теперь он уступает очередь, пока копия ждёт (честная очередь).
+    path = tmp_path / "journal.jsonl"
+    _append(path, 1)
+    stop = threading.Event()
+
+    def writer() -> None:
+        while not stop.is_set():
+            _append(path, 1)
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    waits = []
+    try:
+        for _ in range(20):
+            started = time.monotonic()
+            with journal.locked(path):
+                waits.append(time.monotonic() - started)
+    finally:
+        stop.set()
+        thread.join()
+    assert max(waits) < journal.LOCK_WAIT_SECONDS
+    assert not journal._wait_marker(path).exists()
+    assert journal.verify_journal(path, anchors=()).ok
+
+
+def test_a_wait_marker_left_by_a_crashed_backup_does_not_stop_writers(tmp_path, monkeypatch):
+    monkeypatch.setattr(journal, "LOCK_WAIT_SECONDS", 0.4)
+    path = tmp_path / "journal.jsonl"
+    _append(path, 1)
+    marker = journal._wait_marker(path)
+    # Свежая метка без ждущей копии задерживает писателя не дольше половины ожидания.
+    marker.write_text("1\n", encoding="ascii")
+    started = time.monotonic()
+    _append(path, 1)
+    assert time.monotonic() - started < journal.LOCK_WAIT_SECONDS
+    # Старая метка (упавший процесс) не задерживает вовсе и удаляется.
+    os.utime(marker, (time.time() - 60, time.time() - 60))
+    started = time.monotonic()
+    _append(path, 1)
+    assert time.monotonic() - started < 0.1 and not marker.exists()
+
+
+def test_the_wait_marker_is_not_copied_into_a_backup(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    path = data / "journal.jsonl"
+    _append(path, 2)
+    journal._wait_marker(path).write_text("1\n", encoding="ascii")
+    result = backups.backup(data, tmp_path / "out", now=MOMENT)
+    assert result.ok
+    assert not any(p.name.endswith(".lock.wait") for p in (tmp_path / "out").rglob("*"))
+
+
 def test_journal_lock_holds_writers_until_released(tmp_path):
     path = tmp_path / "journal.jsonl"
     _append(path, 1)

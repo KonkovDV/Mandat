@@ -81,7 +81,7 @@ class BackupResult:
 
 
 def _transient(name: str) -> str | None:
-    if name.endswith(".lock"):
+    if name.endswith((".lock", ".lock.wait")):
         return "блокировка"
     if name.endswith(".tmp"):
         return "временный файл"

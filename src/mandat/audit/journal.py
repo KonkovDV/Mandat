@@ -395,17 +395,48 @@ def _reclaim_dead_lock(lock: Path) -> bool:
     return True
 
 
-def _acquire_lock(path: Path) -> tuple[int, Path]:
+def _wait_marker(path: Path) -> Path:
+    return path.with_name(path.name + ".lock.wait")
+
+
+def _backup_is_waiting(marker: Path) -> bool:
+    """Метка свежая: снятие копии ждёт блокировку. Метку старше двух ожиданий оставил упавший процесс — её нет."""
+    try:
+        age = time.time() - marker.stat().st_mtime
+    except OSError:
+        return False
+    if age < 2 * LOCK_WAIT_SECONDS:
+        return True
+    with contextlib.suppress(OSError):
+        marker.unlink()
+    return False
+
+
+def _acquire_lock(path: Path, *, priority: bool = False) -> tuple[int, Path]:
     """Эксклюзивная блокировка с ожиданием до ``LOCK_WAIT_SECONDS``.
 
     В файл lock пишется pid писателя. Чужой lock снимается, только если этот процесс
     точно мёртв. По возрасту файла lock не снимается: живой писатель мог держать его долго.
     Пустой файл и pid, который нельзя проверить, не снимаются.
+
+    Очередь честная для снятия копии (``priority``): оно ставит метку ожидания, и писатели, пока метка свежая,
+    уступают ему блокировку, но не дольше половины своего ожидания. Без этого писатель в плотном цикле сразу
+    забирал lock снова, и копия журнала под нагрузкой не снималась.
     """
     lock = path.with_name(path.name + ".lock")
-    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    marker = _wait_marker(path)
+    start = time.monotonic()
+    deadline = start + LOCK_WAIT_SECONDS
+    yield_until = start + LOCK_WAIT_SECONDS / 2
+    if priority:
+        with contextlib.suppress(OSError):
+            marker.write_text(f"{os.getpid()}\n", encoding="ascii")
     delay = 0.001
     while True:
+        if not priority and time.monotonic() < yield_until and _backup_is_waiting(marker):
+            time.sleep(delay)
+            delay = min(delay * 2, 0.05)
+            continue
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_RDWR)
         except FileExistsError:
@@ -416,8 +447,14 @@ def _acquire_lock(path: Path) -> tuple[int, Path]:
                 raise
         else:
             os.write(fd, f"{os.getpid()}\n".encode("ascii"))
+            if priority:
+                with contextlib.suppress(OSError):
+                    marker.unlink()
             return fd, lock
         if time.monotonic() >= deadline:
+            if priority:
+                with contextlib.suppress(OSError):
+                    marker.unlink()
             raise ValueError("журнал занят другой записью") from None
         time.sleep(delay)
         delay = min(delay * 2, 0.05)
@@ -441,8 +478,9 @@ def _release_lock(lock: Path) -> None:
 def locked(path: Path) -> Iterator[None]:
     """Та же блокировка, под которой ``append`` дописывает журнал. Пока она держится, активный сегмент, закрытые
     сегменты, свидетель и манифест не меняются: резервная копия (``services/backup.py``) снимает их одним срезом,
-    не останавливая службу. Ждёт не дольше ``LOCK_WAIT_SECONDS``, иначе ``ValueError``."""
-    fd, lock = _acquire_lock(path)
+    не останавливая службу. Ждёт не дольше ``LOCK_WAIT_SECONDS``, иначе ``ValueError``; пока ждёт, писатели
+    уступают ей очередь."""
+    fd, lock = _acquire_lock(path, priority=True)
     try:
         yield
     finally:
