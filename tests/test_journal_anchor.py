@@ -868,3 +868,35 @@ def test_tsa_token_without_signer_certificate():
     tsa.wrong_cert = True
     with pytest.raises(OSError, match="сертификата подписанта"):
         anchor.TsaSink("https://tsa.example", _pin(tsa), tsa).publish({"segment": 1})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://anchor.bank.example/hook",
+        "https://anchor.bank.example:8443/readback/{sha256}",
+        "http://127.0.0.1:8080/hook",
+        "http://localhost/hook",
+        "http://[::1]:9000/hook",
+    ],
+)
+def test_anchor_url_is_https_or_loopback_http(url):
+    """Находка U-33: проверка префикса «http://127.0.0.1» пропускала чужой хост. Адрес разбирает urlsplit."""
+    assert anchor._https(url) == url.rstrip("/")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1.evil.example/hook",
+        "http://127.0.0.1@evil.example/hook",
+        "https://bank.example@evil.example/hook",
+        "http://anchor.bank.example/hook",
+        "ftp://127.0.0.1/hook",
+        "https:///hook",
+        "",
+    ],
+)
+def test_anchor_url_with_a_foreign_host_or_plain_http_is_refused(url):
+    with pytest.raises(ValueError, match="https"):
+        anchor._https(url)

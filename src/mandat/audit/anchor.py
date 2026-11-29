@@ -41,6 +41,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from mandat.audit import merkle, tlog
 from mandat.audit.bounded import read_bounded
@@ -95,10 +96,21 @@ class Sink(Protocol):
     def check(self, stmt: dict[str, Any], receipt: dict[str, Any]) -> bool: ...
 
 
+# http допускается только к этой же машине: приёмник или TSA на loopback для проверки и стенда.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
 def _https(url: str) -> str:
-    if not url.startswith("https://") and not url.startswith("http://127.0.0.1"):
-        raise ValueError(f"адрес якоря должен быть https: {url}")
-    return url.rstrip("/")
+    """Адрес якоря: https, а http — только на 127.0.0.1, ::1 или localhost. Адрес разбирается ``urlsplit``: проверка
+    префикса «http://127.0.0.1» пропускала и http://127.0.0.1.evil.example, и http://127.0.0.1@evil.example.
+    Логин и пароль в адресе не принимаются: «https://bank@evil.example» ведёт не в банк."""
+    text = url.strip()
+    parts = urlsplit(text)
+    host = (parts.hostname or "").lower()
+    plain_ok = parts.scheme == "http" and host in _LOOPBACK_HOSTS
+    if not host or "@" in parts.netloc or not (parts.scheme == "https" or plain_ok):
+        raise ValueError(f"адрес якоря должен быть https (http — только 127.0.0.1, ::1, localhost): {url}")
+    return text.rstrip("/")
 
 
 class FileSink:
