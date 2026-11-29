@@ -75,7 +75,7 @@ def python() -> str:
     if sys.version_info >= (3, 11):  # noqa: UP036 — Python ноутбука может быть старше, чем нужен ядру
         sh(f"{sys.executable} -m pip install -q --require-hashes -r {lock}")
         return sys.executable
-    sh("pip install -q uv && uv venv -q -p 3.11 /kaggle/py311")
+    sh("pip install -q uv==0.11.32 && uv venv -q -p 3.11 /kaggle/py311")  # та же версия uv, что собирала lock-файлы
     sh(f"uv pip install -q -p /kaggle/py311/bin/python --require-hashes -r {lock}")
     return "/kaggle/py311/bin/python"
 

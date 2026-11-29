@@ -488,6 +488,13 @@ if [ -n "${MANDAT_STAND_LLM_CALLS_PER_DAY:-}" ]; then
 else
   grep -q '^MANDAT_LLM_BUDGET_CALLS_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_CALLS_PER_DAY=300" >> "$ENV_FILE"
 fi
+# Потолок токенов за день (MANDAT_STAND_LLM_TOKENS_PER_DAY, 600 000 на стенде): 300 вызовов по ~4,6 тыс. токенов
+# в худшем случае не пройдут, а обычный день стенда укладывается с запасом.
+if [ -n "${MANDAT_STAND_LLM_TOKENS_PER_DAY:-}" ]; then
+  env_set MANDAT_LLM_BUDGET_TOKENS_PER_DAY "$MANDAT_STAND_LLM_TOKENS_PER_DAY"
+else
+  grep -q '^MANDAT_LLM_BUDGET_TOKENS_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_TOKENS_PER_DAY=600000" >> "$ENV_FILE"
+fi
 if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси перед стендом (API Gateway), через запятую
   case "$MANDAT_STAND_ORIGINS" in
     *[!A-Za-z0-9.,:-]*) echo "MANDAT_STAND_ORIGINS: только имена хостов через запятую, без схемы и пробелов" >&2; exit 1 ;;
