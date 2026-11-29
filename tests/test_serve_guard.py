@@ -289,8 +289,20 @@ def test_stand_nginx_config_is_tested_and_restored_on_failure(root):
 
 def test_stand_never_prints_the_gateway_secret_and_examples_carry_no_keys(root):
     script = _deploy(root)
-    printed = [line for line in script.splitlines() if "echo" in line and "$GATEWAY_SECRET" in line]
-    assert printed == ['  echo "MANDAT_STAND_GATEWAY_SECRET=$GATEWAY_SECRET" >> "$ENV_FILE"']
+    secret = ("$GATEWAY_SECRET", "$MANDAT_STAND_GATEWAY_SECRET")
+    printed = [
+        line.strip()
+        for line in script.splitlines()
+        if ("echo" in line or "printf" in line) and any(name in line for name in secret)
+    ]
+    # Секрет пишется только в файлы с правами 600 и в stdin curl (заголовок -H @-), на экран — никогда.
+    assert printed == [
+        'echo "MANDAT_STAND_GATEWAY_SECRET=$GATEWAY_SECRET" >> "$ENV_FILE"',
+        'printf \'X-Mandat-Gateway: %s\\n\' "$MANDAT_STAND_GATEWAY_SECRET" | curl "${args[@]}" -H @-',
+        "printf 'X-Mandat-Gateway: %s\\n' \"$GATEWAY_SECRET\" \\",
+        'if [ -n "$GATEWAY_SECRET" ]; then printf \'MANDAT_STAND_GATEWAY_SECRET=%s\\n\' "$GATEWAY_SECRET"; fi',
+    ]
+    assert '} > "$WATCHDOG_ENV")' in script and '| curl -fsSI -H @- -H "Host: $DOMAIN"' in script
     stand = (root / "docs" / "STAND.md").read_text(encoding="utf-8")
     for text in (script, stand):
         assert "MANDAT_STAND_LLM_KEY=<" not in text and "MANDAT_STAND_LLM_KEY=sk-" not in text
