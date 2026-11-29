@@ -26,6 +26,11 @@
 
 Не ловится: то же слово без подсказки, имени, отчества и инициалов («В протоколе назван Шор») и дефис,
 у которого ни одна часть не известна («Дюбуа-Леруа»). Это остаток в LIMITS.
+
+ФИО латиницей («Kuznetsov Ivan», «I. Kuznetsov», «KUZNETSOV») словарь не узнаёт, поэтому ``mask_latin_names``
+маскирует латиницей всё, что похоже на имя: слово с заглавной, слово заглавными от пяти букв, инициал и их цепочку.
+Латинское название фирмы тоже станет меткой: в строках о полномочиях оно модели не нужно. Короткие сокращения
+заглавными («USD», «LLC», «IV») остаются, если не стоят рядом с таким словом.
 """
 
 from __future__ import annotations
@@ -259,5 +264,16 @@ def default_detector() -> NameDetector:
 
 
 def mask_unknown_names(text: str) -> str:
-    """Замаскировать ФИО, которых нет в данных кейса (после ``names.mask_names``)."""
-    return default_detector().mask(normalize_letters(text))
+    """Замаскировать ФИО, которых нет в данных кейса (после ``names.mask_names``), в том числе латиницей."""
+    return mask_latin_names(default_detector().mask(normalize_letters(text)))
+
+
+_LATIN_NAME_WORD = r"(?:[A-Z][a-z]*(?:['’-][A-Z][a-z]+)+|[A-Z][a-z]+|[A-Z]\.(?:[A-Z]\.)*)"
+_LATIN_NAME_RUN = re.compile(
+    rf"(?<![A-Za-z])(?:{_LATIN_NAME_WORD}|[A-Z]{{5,}})(?:[ \t]+(?:{_LATIN_NAME_WORD}|[A-Z]{{2,}}))*(?![A-Za-z])"
+)
+
+
+def mask_latin_names(text: str) -> str:
+    """Возможное ФИО латиницей — слово с заглавной, слово заглавными от пяти букв, инициал и их цепочка — метка."""
+    return _LATIN_NAME_RUN.sub(MARKER, text)
