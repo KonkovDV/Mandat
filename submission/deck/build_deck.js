@@ -1095,7 +1095,7 @@ const TERMINAL = {
       s.addShape(pres.shapes.OVAL, { x: cx - 0.17, y: y + (rowH - 0.34) / 2, w: 0.34, h: 0.34, fill: { color: st.base }, line: { color: "FFFFFF", width: 1.5 }, objectName: "Шаг" });
       T(s, String(i + 1), cx - 0.17, y + (rowH - 0.34) / 2, 0.34, 0.34, { size: 11, bold: true, color: C.background1, align: "center", valign: "middle" });
       // Имя каталога кейса из отчёта команды на слайде читается как номер демо-кейса.
-      const title = step.title.replace(/^Проверка кейса (\d+)_\w+$/, "Демо-кейс $1 в профиле demo: реестры из кейса, подпись — заглушка");
+      const title = step.title.replace(/^Проверка кейса (\d+)_\w+$/, "Демо-кейс $1 в профиле demo: реестры из кейса, подпись — макет СКЗИ банка");
       T(s, title, L + 0.8, y + 0.05, lw - 1.0, 0.3, { size: 11.5, bold: true, color: C.text2, valign: "middle" });
       const pw = pillW(step.outcome, 9);
       s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: L + 0.8, y: y + 0.36, w: pw, h: 0.26, rectRadius: 0.13, fill: { color: hot(i) ? st.base : st.tint }, line: { type: "none" }, objectName: `Итог шага: ${step.outcome}` });
@@ -1370,7 +1370,7 @@ const TERMINAL = {
     ], L, y2, tw, [2.9, 1.7, 1.6, 1.7], { size: 12, highlight: 2, headH: 0.4, rowH: (th - 0.4) / 4, name: "Три сценария модели" });
     T(s, [
       { text: "Повторные клиенты: ", options: { bold: true, color: HEX.dk2 } },
-      { text: `с реестром заключений к человеку идут ${N.repeat.to_human_with} из ${N.repeat.payments} платежей вместо ${N.repeat.to_human_without}. Синтетика: подпись — заглушка, правила утверждены тестовым ключом` },
+      { text: `с реестром заключений к человеку идут ${N.repeat.to_human_with} из ${N.repeat.payments} платежей вместо ${N.repeat.to_human_without}. Синтетика: подпись — макет СКЗИ, правила подписаны ключом прогона` },
     ], L, y2 + th + 0.06, tw, lineH, { size: 10.5, color: C.text1, valign: "middle" });
     const px = L + tw + GAP, pw = R - px;
     card(s, px, y2, pw, h2, { fill: TINT.blue, line: TINT.blueLine, shadow: false });

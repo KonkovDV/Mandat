@@ -238,7 +238,7 @@ $scrub_rows
       <tbody>
         <tr><td>Ложные «подтверждено», профиль demo</td><td>$false_confirmed из $negatives кейсов и из $negative_types видов ловушек; верхняя граница 95&nbsp;% — $upper95&nbsp;% по кейсам и $upper95_types&nbsp;% по видам: шесть вариаций одного вида не независимы</td><td><code>mandat eval --per-defect 6</code></td></tr>
         <tr><td>Опровержения найдены, профиль demo</td><td>$refute_recall&nbsp;% кейсов, где ответ «нет»</td><td><code>mandat eval --per-defect 6</code></td></tr>
-        <tr><td>Строгий профиль</td><td>пока юрист банка не подписал правила и источники не подключены, «да» нет: каждый кейс идёт человеку, так задумано. Без человека — $strict_coverage&nbsp;%, совпадение с ожидаемым вердиктом — $strict_agreement&nbsp;%: это кейсы, где он и так «на разбор» или «недостаточно данных»</td><td><code>mandat eval --per-defect 6 --profile strict</code></td></tr>
+        <tr><td>Строгий профиль</td><td>«да» — только после подписи правил юристом банка и подключения источников. До этого каждый кейс идёт человеку с готовым досье, без человека — $strict_coverage&nbsp;%: так задумано</td><td><code>mandat eval --per-defect 6 --profile strict</code></td></tr>
         <tr><td>Передоверие против Cedar</td><td>$chains&nbsp;$chains_word, решения совпали</td><td><code>pytest tests/test_cedar.py</code></td></tr>
         <tr><td>Скорость</td><td>медиана $median_ms&nbsp;мс, 95&nbsp;% быстрее $p95_ms&nbsp;мс</td><td><code>python scripts/bench.py --rounds 20</code></td></tr>
         <tr><td>Автотесты</td><td>$tests, покрытие $coverage&nbsp;%, Linux и Windows</td><td><code>make check</code></td></tr>
