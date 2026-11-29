@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-29T06:22:23+00:00",
+  "generated_at": "2026-11-29T06:51:47+00:00",
   "engine": "mandat/0.4.0",
   "source": {
-    "base_commit": "f2e9280d7068a7c3b1efbb3ceb19e90ac2ec1719",
+    "base_commit": "c9024ffa30343f2a89e6bf005f6db1dd966f5ed6",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "1426b0beb0fa0149c6a2d32552f680c2e008e997d3f43a26710265a6beb65c1d",
+    "sha256": "358409bc4c1fdc633e3f68ad9e478784de3a92bb487792c2c5896bf8f7e1e1cb",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -20,7 +20,7 @@
     "pack_id": "mandat-rules-ru",
     "version": "2026.10.2",
     "status": "draft",
-    "sha256": "cfa06132d5d45ddedb128db222df55087a0205d84d0fd1357a459d855d37402f",
+    "sha256": "4fa1b87e4a1ecc2570bed1562bdcfd0c064b5b3aa8c2cf609ac7e13ca3646422",
     "rules": 39
   },
   "operations_catalog": {
@@ -33,59 +33,59 @@
     "results": {
       "01_ok": {
         "verdict": "needs_review",
-        "reproducibility_hash": "81bc10f87d3dee4cb0d41e8b170c5ef514dee2e14bfc665114bf9b437a4e5e90"
+        "reproducibility_hash": "57d4d6d62910138dc48a10482c1af7ab8c460e811cebe1a5dc5dee53b35a3f65"
       },
       "02_director_without_poa": {
         "verdict": "needs_review",
-        "reproducibility_hash": "91aa186e60590ae36b851494c218087617a524c119a682595ce258b0d46a9754"
+        "reproducibility_hash": "4dcb3cd7c1c0961c594b4248ead6b8999a99587c7aeaa25a6c26ac5f24e6e451"
       },
       "03_subdelegation_ok": {
         "verdict": "needs_review",
-        "reproducibility_hash": "d0e087d0863d3746f27bfb20e2edde51a18ddac4d9c1fb3b25ffb8b7fd1ce4d9"
+        "reproducibility_hash": "fceed66f2200e32ee369617c658a3b6148ae36d7d74b42c3ac00474f88303bff"
       },
       "04_subdelegation_forbidden": {
         "verdict": "refuted",
-        "reproducibility_hash": "323dab9bd18d97d241488d055c3eb605004687ea9e2750ae3921fe78e3464774"
+        "reproducibility_hash": "d497f7ad7addfa8cbb1b060ec6279b3cbbe87f2e290fa727787120c09faf4aeb"
       },
       "05_director_changed": {
         "verdict": "needs_review",
-        "reproducibility_hash": "426c52029cb4a7fc666b3cfb541a2d5e9e1c6212a07497954a058a14f81b99eb"
+        "reproducibility_hash": "6639ae042855ac4907ed907348b947430ff637dbe0c1608c9d6044e6fd9eafee"
       },
       "06_text_authority": {
         "verdict": "needs_review",
-        "reproducibility_hash": "a7fec70d6cbd9eda7aa2171acb5ecc54f9491ef6dccd3d6c98010af67cc4ea10"
+        "reproducibility_hash": "a138f1b0c8bd7c71ebeda22d8fbc93b04c08d823dd92c64c93f661ebfcf78e12"
       },
       "07_revoked": {
         "verdict": "refuted",
-        "reproducibility_hash": "2416efe95781c13fc4527b8c109861bb89a9b107aa8161229707636fde169fdc"
+        "reproducibility_hash": "86fdf6ebd86d77c5e7dc17394462958b1b04ad183c3fb0dc8a194e7d98093aa5"
       },
       "08_registry_unavailable": {
         "verdict": "insufficient_data",
-        "reproducibility_hash": "708286cfb47cc0efd85c9c71acc89a073410684fb737d48132a001caee5a57cc"
+        "reproducibility_hash": "26342b703527a741d66dd231269d562a1722a89ae5e03e828d6aceba1d99479c"
       },
       "09_charter_limit": {
         "verdict": "needs_review",
-        "reproducibility_hash": "f898f5d0fd50851df17086e752aaae058b58f96acbdb1310cbcb3aad3edf05ee"
+        "reproducibility_hash": "50c0a275337bd803e97a9bbfd487cc3e272cc6d8e67bbc6be1fa0ac5af4814bc"
       },
       "10_old_director_poa": {
         "verdict": "needs_review",
-        "reproducibility_hash": "cc20b04b6caffeb64631ff04712ad9067238e0fc2f8248da06d7a332a35bd2c7"
+        "reproducibility_hash": "42f824c1c5e014a3353cf74355494d3166770857123eb4cbc554cfbb848691f5"
       },
       "11_parent_revoked": {
         "verdict": "refuted",
-        "reproducibility_hash": "7cca0cffb5d13196ce36882b00b8493a7b6d2019c0dae47a30938848d1160171"
+        "reproducibility_hash": "e664b0cc7f75bae0d7e05875e9ca203ddad665a56bf4914b81833cb8c9a29730"
       },
       "12_no_term": {
         "verdict": "needs_review",
-        "reproducibility_hash": "3081c0d698c95831f641eee26c68b65544f2067f339d55964a92cb4db0cb5c7f"
+        "reproducibility_hash": "95572b1287223be7fd04ff1461c9ef3e3b2142f97bb9d2d62fc2f75ca85524d0"
       },
       "13_bankruptcy": {
         "verdict": "refuted",
-        "reproducibility_hash": "1c7cc893cda410f01cfddf7cc27be8b75be8859c9b09fec7cde9f7b6a5dcc246"
+        "reproducibility_hash": "7bca4a37ae544ce49b37b634340a45fee0fc45b667255db8dac86ecc7e6a1f96"
       },
       "14_old_director_charter_cleared": {
         "verdict": "confirmed",
-        "reproducibility_hash": "311ab13ba22765e5986e24de5f02a1f84bef26868eba1d8a894e29ff3df945ff"
+        "reproducibility_hash": "2a26fb967caedd5fea32dd30010cb2da35be8b3ac231775c0a99e201cc776f47"
       }
     }
   },
@@ -185,17 +185,17 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.41,
-    "p95_ms": 1.89,
+    "median_ms": 1.45,
+    "p95_ms": 2.52,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "3066 passed in 229.85s (0:03:49)",
-    "passed": 3066,
-    "collected": 3066,
+    "summary": "3088 passed in 229.41s (0:03:49)",
+    "passed": 3088,
+    "collected": 3088,
     "coverage_percent": 96.0
   },
   "pilot_readiness": {

@@ -13,7 +13,7 @@
 | Подразделение | Сопровождение юрлиц |
 | Параметры банка (подписью не покрываются) | — |
 | Реализация | `src/mandat/rules/checks.py::eio_signed_root` |
-| Тесты | `test_r_eio_001_signer_not_eio_refutes`, `test_r_eio_001_other_head_who_did_not_sign_goes_to_review`, `test_r_eio_001_poa_signed_by_every_head_is_confirmed`, `test_r_eio_001_second_signer_who_is_not_a_head_goes_to_review`, `test_r_eio_001_no_signer_is_a_head_refutes` |
+| Тесты | `test_r_eio_001_signer_not_eio_refutes`, `test_r_eio_001_other_head_who_did_not_sign_goes_to_review`, `test_r_eio_001_poa_signed_by_every_head_is_confirmed`, `test_r_eio_001_second_signer_who_is_not_a_head_goes_to_review`, `test_r_eio_001_no_signer_is_a_head_refutes`, `test_signer_recorded_in_egrul_under_another_name_goes_to_review` |
 
 ## Норма
 

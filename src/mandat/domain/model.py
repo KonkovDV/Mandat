@@ -114,6 +114,17 @@ class Person:
         """ИНН и СНИЛС указывают на разных людей: один идентификатор совпал, другой нет."""
         return self.match_status(other) == "conflict"
 
+    def name_differs(self, other: Person) -> bool:
+        """ФИО указаны у обоих и расходятся после приведения к одному виду (``comparable_name``).
+
+        Тождество лиц по-прежнему решают ИНН и СНИЛС (``same_as``). Совпавшие идентификаторы при другом ФИО —
+        повод сверить личность: правила отдают такой случай на разбор, а не подтверждают.
+        """
+        from mandat.domain.identifiers import comparable_name
+
+        mine, theirs = comparable_name(self.full_name), comparable_name(other.full_name)
+        return mine is not None and theirs is not None and mine != theirs
+
     def label(self) -> str:
         return self.full_name or self.inn or "лицо без ФИО"
 
@@ -165,6 +176,8 @@ class PowerOfAttorney:
     notary_reg_number: str | None = None
     policy_gaps: tuple[str, ...] = ()  # по схеме поле необязательно, но без него проверку не провести
     subdelegator_kind: str | None = None  # вид передоверителя по самой МЧД (ветвь Передов), иначе None
+    # Коды, которые противоречат содержимому МЧД (ТипПред и элемент представителя, ВидДовер): текст для разбора.
+    code_conflicts: tuple[str, ...] = ()
     # Ещё лица, действующие без доверенности (ЛицоБезДов повторяется, XSD: maxOccurs=unbounded): МЧД подписывает
     # каждое из них. Первое лицо — ``signer``, ссылки на узлы всех лиц — ``signer.1``, ``signer.2``…
     co_signers: tuple[Person, ...] = ()

@@ -103,6 +103,18 @@ def comparable_snils(value: str | None) -> str | None:
     return digits if len(digits) == 11 else None
 
 
+def comparable_name(value: str | None) -> str | None:
+    """ФИО для сравнения лиц: слова без учёта регистра, «ё» как «е»; пробелы, дефисы и точки — разделители.
+
+    «Петров-Водкин Пётр» и «ПЕТРОВ ВОДКИН ПЕТР» — одно ФИО. Цифра любой записи остаётся частью слова: «Иванов٣» —
+    уже не «Иванов». Без букв и цифр — ``None``: сравнивать нечего.
+    """
+    if not value:
+        return None
+    words = re.findall(r"[^\W_]+", value.casefold().replace("ё", "е"))
+    return " ".join(words) or None
+
+
 def normalize_poa_number(value: object) -> str | None:
     """Номер МЧД для сравнения: без пробелов и фигурных скобок, в нижнем регистре.
 

@@ -13,7 +13,7 @@
 | Подразделение | Сопровождение юрлиц |
 | Параметры банка (подписью не покрываются) | — |
 | Реализация | `src/mandat/rules/checks.py::eio_direct` |
-| Тесты | `test_r_eio_005_director_acts_without_poa` |
+| Тесты | `test_r_eio_005_director_acts_without_poa`, `test_director_acting_himself_under_another_name_goes_to_review` |
 
 ## Норма
 

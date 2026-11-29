@@ -26,7 +26,7 @@
 >
 > 3. Ценность. Базовый сценарий: «Мандат» обходится банку около 149 ₽ на проверку с НДС, ручная — около 540 ₽ (23 ставки); долю снятой работы меряет пилот. Эффект — 45 млн ₽ в год, из них 22 млн — доля банка в предотвращённом ущербе 140 млн ₽ по сценарию; окупаемость за 15 месяцев. Модель на формулах: NPV, IRR, чувствительность.
 >
-> 4. Зрелость. <!--ev:tests.passed-->3066<!--/ev--> автотестов на Linux и Windows, покрытие <!--ev:tests.coverage_percent|ru1-->96,0<!--/ev--> %, <!--ev:synthetic_corpus.false_confirmed-->0<!--/ev--> ложных «подтверждено» из <!--ev:synthetic_corpus.negative_cases-->288<!--/ev--> на двух выборках, граница 95 % — <!--ev:synthetic_corpus.false_confirmed_rate_upper95|ru1%-->1,3<!--/ev--> % по кейсам и <!--ev:synthetic_corpus.false_confirmed_rate_upper95_by_defect_type|ru1%-->7,4<!--/ev--> % по видам; подписанный релиз 0.4.0.
+> 4. Зрелость. <!--ev:tests.passed-->3088<!--/ev--> автотестов на Linux и Windows, покрытие <!--ev:tests.coverage_percent|ru1-->96,0<!--/ev--> %, <!--ev:synthetic_corpus.false_confirmed-->0<!--/ev--> ложных «подтверждено» из <!--ev:synthetic_corpus.negative_cases-->288<!--/ev--> на двух выборках, граница 95 % — <!--ev:synthetic_corpus.false_confirmed_rate_upper95|ru1%-->1,3<!--/ev--> % по кейсам и <!--ev:synthetic_corpus.false_confirmed_rate_upper95_by_defect_type|ru1%-->7,4<!--/ev--> % по видам; подписанный релиз 0.4.0.
 >
 > 5. Проблема и рынок. По Банку России, за 9 месяцев 2026 года у юрлиц 2529 операций без согласия на 2,1 млрд ₽. Пять интервью с банками под NDA подтвердили проблему и интерес к пилоту; TAM, SAM и SOM — двумя способами.
 >

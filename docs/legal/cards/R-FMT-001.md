@@ -8,12 +8,12 @@
 |---|---|
 | Пакет | `mandat-rules-ru`, версия `2026.10.2` |
 | Группа проверок | Формат документа (`format`) |
-| Возможные эффекты | подтверждает, не проверено |
+| Возможные эффекты | подтверждает, на разбор, не проверено |
 | Следующий шаг сотрудника | Запросить у клиента читаемую МЧД в XML (формат 003) |
 | Подразделение | Операционный блок МСБ |
 | Параметры банка (подписью не покрываются) | — |
 | Реализация | `src/mandat/rules/checks.py::fmt_parsed` |
-| Тесты | `test_r_fmt_001_bad_xml_is_insufficient`, `test_r_fmt_001_xml_bomb_rejected`, `test_values_outside_the_schema_lists_are_format_gaps`, `test_document_in_a_foreign_namespace_is_rejected`, `test_document_signed_by_two_persons_without_poa_is_parsed`, `test_r_fmt_001_second_signer_without_position_is_a_gap` |
+| Тесты | `test_r_fmt_001_bad_xml_is_insufficient`, `test_r_fmt_001_xml_bomb_rejected`, `test_values_outside_the_schema_lists_are_format_gaps`, `test_document_in_a_foreign_namespace_is_rejected`, `test_document_signed_by_two_persons_without_poa_is_parsed`, `test_r_fmt_001_second_signer_without_position_is_a_gap`, `test_representative_type_that_contradicts_the_element_goes_to_review`, `test_poa_kind_2_without_a_parent_or_an_irrevocable_block_goes_to_review` |
 
 ## Норма
 
@@ -48,7 +48,7 @@
 
 Подпись ставится под хешем утверждаемого текста правила: группа, название, норма и эффекты (`rules/approvals.py::rule_text_sha256`). Правка любого из них меняет хеш и снимает утверждение.
 
-`9bf3c9071be9f0e3dba8e83ae3a5b5696529409164854389fc3f2151d62131f8`
+`586964d2730594e19696f7d47de1bd3cec70acf94c4c71e9160bf938a767be55`
 
 - [ ] Утверждаю: подписать запись утверждения с этим хешем ([как утвердить](../../LEGAL_REVIEW.md#как-утвердить-правило)).
 - [ ] Утверждаю с правкой: правило меняется, получает новый хеш и новую карточку. Правка: ____________

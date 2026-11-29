@@ -310,7 +310,7 @@ def _(m, ctx):
     _req(m).pop("snils", None)
 
 
-@mut("B.requester_name_differs", "ANY")
+@mut("B.requester_name_differs", "NC")
 def _(m, ctx):
     _req(m)["full_name"] = "Совсем Другой Человек"
 
