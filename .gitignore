@@ -15,3 +15,11 @@ submission/deck/node_modules/
 mutants/
 _site/
 scripts/node_modules/
+# Ключи и сертификаты не коммитятся ни в каком формате; кеши инструментов.
+*.pem
+*.p12
+*.pfx
+*.jks
+.hypothesis/
+.mypy_cache/
+.coverage.*
