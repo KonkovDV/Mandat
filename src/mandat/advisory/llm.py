@@ -246,6 +246,7 @@ def economy_settings() -> Settings:
         budget_tokens_per_day=_env_int("MANDAT_LLM_BUDGET_TOKENS_PER_DAY", base.budget_tokens_per_day, low=0),
         budget_calls_per_day=_env_int("MANDAT_LLM_BUDGET_CALLS_PER_DAY", base.budget_calls_per_day, low=0),
         budget_file=os.environ.get("MANDAT_LLM_BUDGET_FILE", "").strip() or None,
+        calls_per_minute=_env_int("MANDAT_LLM_CALLS_PER_MINUTE", base.calls_per_minute, low=0),
         cache_entries=_env_int("MANDAT_LLM_CACHE_ENTRIES", base.cache_entries, low=0),
         cache_seconds=_env_float("MANDAT_LLM_CACHE_SECONDS", base.cache_seconds, low=0, strict=True),
     )

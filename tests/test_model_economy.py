@@ -99,6 +99,52 @@ def test_economy_refuses_while_open_and_counts_opens():
     assert snap["failure_kinds"] == {"network": 2, "ungrounded": 1, "timeout": 1} and snap["calls"] == 3
 
 
+# --- темп в минуту ---------------------------------------------------------------------------------------------
+
+
+def test_rate_limit_lets_five_calls_a_minute_through_and_answers_the_rest_by_rules():
+    clock = Clock(1000.0)
+    meter = Economy(Settings(calls_per_minute=5, breaker_failures=1, breaker_seconds=60), clock=clock, monotonic=clock)
+    for _ in range(5):
+        meter.admit()
+        meter.succeeded()
+        clock.tick(10)
+    with pytest.raises(ModelPaused) as paused:  # шестой вызов на 50-й секунде окна
+        meter.admit()
+    assert paused.value.reason == "rate" and "не чаще 5 раз в минуту" in paused.value.note
+    assert "через 10 с" in paused.value.note and "правила" in paused.value.note
+    assert meter.paused() is not None and meter.paused().reason == "rate"
+    clock.tick(10)  # первый вызов окна ушёл за минуту: место освободилось
+    assert meter.paused() is None
+    meter.admit()
+    snap = meter.snapshot()
+    assert snap["calls"] == 6 and snap["refused"] == {"rate": 1}
+
+
+def test_rate_refusal_does_not_spend_the_breaker_probe_and_zero_turns_the_limit_off():
+    clock = Clock(1000.0)
+    meter = Economy(Settings(calls_per_minute=1, breaker_failures=1, breaker_seconds=30), clock=clock, monotonic=clock)
+    meter.admit()
+    meter.failed("network")  # предохранитель открыт на 30 с
+    clock.tick(30)
+    with pytest.raises(ModelPaused) as paused:  # минута ещё не прошла: отказ по темпу, пробный вызов цел
+        meter.admit()
+    assert paused.value.reason == "rate"
+    clock.tick(30)
+    meter.admit()  # пробный вызов предохранителя
+    unlimited = Economy(Settings(calls_per_minute=0), clock=clock, monotonic=clock)
+    for _ in range(50):
+        unlimited.admit()
+    assert unlimited.snapshot()["refused"] == {}
+
+
+def test_rate_limit_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("MANDAT_LLM_CALLS_PER_MINUTE", "5")
+    assert llm.economy_settings().calls_per_minute == 5
+    monkeypatch.delenv("MANDAT_LLM_CALLS_PER_MINUTE")
+    assert llm.economy_settings().calls_per_minute == 0
+
+
 # --- дневной бюджет ------------------------------------------------------------------------------------------
 
 

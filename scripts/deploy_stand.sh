@@ -474,6 +474,20 @@ elif grep -q '^MANDAT_LLM_API_KEY=' "$ENV_FILE"; then
 fi
 # Счётчики дня модели (вызовы, токены, расход) — в файле: перезапуск службы не обнуляет бюджет.
 grep -q '^MANDAT_LLM_BUDGET_FILE=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_FILE=$STATE/llm-budget.json" >> "$ENV_FILE"
+# Темп модели на весь стенд: не больше MANDAT_STAND_LLM_PER_MINUTE вызовов в минуту (5), сверх — ответ по правилам.
+# Явное значение при запуске заменяет строку; без него остаётся то, что оператор уже записал.
+if [ -n "${MANDAT_STAND_LLM_PER_MINUTE:-}" ]; then
+  env_set MANDAT_LLM_CALLS_PER_MINUTE "$MANDAT_STAND_LLM_PER_MINUTE"
+else
+  grep -q '^MANDAT_LLM_CALLS_PER_MINUTE=' "$ENV_FILE" || echo "MANDAT_LLM_CALLS_PER_MINUTE=5" >> "$ENV_FILE"
+fi
+# Потолок вызовов модели за день по Москве (MANDAT_STAND_LLM_CALLS_PER_DAY, 300 на стенде): посетителям хватает
+# с запасом, а худший случай за сутки втрое дешевле потолка по умолчанию в коде (1000).
+if [ -n "${MANDAT_STAND_LLM_CALLS_PER_DAY:-}" ]; then
+  env_set MANDAT_LLM_BUDGET_CALLS_PER_DAY "$MANDAT_STAND_LLM_CALLS_PER_DAY"
+else
+  grep -q '^MANDAT_LLM_BUDGET_CALLS_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_CALLS_PER_DAY=300" >> "$ENV_FILE"
+fi
 if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси перед стендом (API Gateway), через запятую
   case "$MANDAT_STAND_ORIGINS" in
     *[!A-Za-z0-9.,:-]*) echo "MANDAT_STAND_ORIGINS: только имена хостов через запятую, без схемы и пробелов" >&2; exit 1 ;;
