@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import ssl
 import subprocess
@@ -183,6 +184,7 @@ def test_tls_checks_the_certificate_of_the_name_on_the_pinned_address(monkeypatc
 # --- выкладка стенда ---------------------------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="выкладка стенда — bash и python3 на сервере Linux")
 @pytest.mark.parametrize(
     "url",
     [
@@ -203,6 +205,7 @@ def test_deploy_reads_the_model_host_exactly_as_the_service_does(url: str):
     assert out.stdout.strip() == (urlparse(url).hostname or "").lower()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="выкладка стенда — bash и python3 на сервере Linux")
 @pytest.mark.parametrize(
     "url", ["http://openrouter.ai/api/v1", "https://user@evil.example@openrouter.ai/v1", "https://", "openrouter.ai"]
 )

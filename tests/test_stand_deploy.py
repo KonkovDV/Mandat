@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -364,6 +363,8 @@ def test_watchdog_repair_restarts_what_does_not_answer(tmp_path):
 
 
 def test_watchdog_waits_while_a_deploy_holds_the_lock(tmp_path):
+    import fcntl  # только POSIX: на Windows модуль пропущен целиком
+
     dog = Watchdog(tmp_path)
     dog.set(direct=7)
     with (tmp_path / "deploy.lock").open("w") as lock:
