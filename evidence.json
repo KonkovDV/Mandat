@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-29T06:51:47+00:00",
+  "generated_at": "2026-11-29T07:05:10+00:00",
   "engine": "mandat/0.4.0",
   "source": {
-    "base_commit": "c9024ffa30343f2a89e6bf005f6db1dd966f5ed6",
+    "base_commit": "600b617c0ff9289aa8b75bee2babd9f88d5df225",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "358409bc4c1fdc633e3f68ad9e478784de3a92bb487792c2c5896bf8f7e1e1cb",
+    "sha256": "7d2944e605b6fe38e52c1b1e3767e4ea1c1b4d20135db47bd49318f760c8eb23",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -127,10 +127,12 @@
   "synthetic_corpus_strict": {
     "command": "mandat eval --per-defect 6 --profile strict",
     "cases": 294,
+    "agreement": 0.24489795918367346,
     "false_confirmed": 0,
+    "refute_recall": 0.0,
     "coverage": 0.0,
     "abstention_rate": 1.0,
-    "boundary": "строгий профиль не подтверждает по черновикам правил и по снимку ЕГРЮЛ из пакета кейса; без СКЗИ подпись не проверена. Доля покрытия — в этом файле, не в старых слайдах"
+    "boundary": "строгий профиль не подтверждает и не опровергает по черновикам правил, по снимку ЕГРЮЛ и реестра из пакета кейса и без проверки подписи в СКЗИ: каждый кейс идёт человеку; с ожидаемым вердиктом совпадают только кейсы, где он и так «на разбор» или «недостаточно данных»"
   },
   "synthetic_corpus_holdout": {
     "command": "mandat eval --per-defect 6 --seed 20261016",
@@ -185,16 +187,17 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.45,
-    "p95_ms": 2.52,
+    "median_ms": 1.5,
+    "p95_ms": 2.09,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
-    "returncode": 0,
-    "summary": "3088 passed in 229.41s (0:03:49)",
-    "passed": 3088,
+    "returncode": 1,
+    "summary": "4 failed, 3084 passed in 258.21s (0:04:18)",
+    "failed": 4,
+    "passed": 3084,
     "collected": 3088,
     "coverage_percent": 96.0
   },
