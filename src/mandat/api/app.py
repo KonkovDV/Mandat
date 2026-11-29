@@ -672,15 +672,18 @@ def create_app(
     commit = build_stamp()
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
-        body: dict[str, Any] = {
-            "status": "ok",
+    def health(authorization: str = Header(default="")) -> dict[str, Any]:
+        """Живость: без токена — только статус, коммит и консоль. С действующим токеном — ещё движок, режим доступа,
+        хранилище и на стенде расход модели с состоянием предохранителя: открытому адресу они не нужны."""
+        body: dict[str, Any] = {"status": "ok", "commit": commit, "console": with_console}
+        scheme, _, value = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not value.strip() or directory.find(value.strip()) is None:
+            return body
+        body |= {
             "engine": ENGINE,
             "auth_configured": directory.configured,
             "mode": "users" if directory.multi_user else "single-token",
             "store": shared.name,
-            "commit": commit,
-            "console": with_console,
         }
         if with_console:
             # Расход модели консультанта стенда: счётчики без ключа, запросов и ПДн (console/advisor.py).

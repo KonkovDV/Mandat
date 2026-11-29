@@ -16,6 +16,7 @@ from mandat import cli
 from mandat import console as stand
 from mandat.advisory import llm
 from mandat.api.app import create_app
+from mandat.api.principals import hash_token
 from mandat.api.storage import MemoryStore
 from mandat.console import analytics, inproc
 from mandat.console.demo import UploadError, demo_manifest, upload_manifest
@@ -385,7 +386,11 @@ def test_open_answers_name_the_model_without_the_cloud_folder(app, model, monkey
     folder = "b1gfolder0secret7"
     monkeypatch.setenv("MANDAT_LLM_MODEL", f"gpt://{folder}/yandexgpt-5.1/latest")
     client = _client(app)
-    health = client.get("/health")
+    assert "model" not in client.get("/health").json(), "открытый /health модель не называет вовсе"
+    digest = hash_token("w" * 40)
+    users = json.dumps([{"name": "watch", "role": "auditor", "token_sha256": digest}])
+    watched = TestClient(create_app(console=True, store=MemoryStore(), users=users))
+    health = watched.get("/health", headers={"Authorization": "Bearer " + "w" * 40})
     assert health.json()["model"]["model"] == "yandexgpt-5.1/latest"
     session = client.post("/console/api/session", json={})
     assert session.json()["model"]["model"] == "yandexgpt-5.1/latest"

@@ -167,7 +167,10 @@ jobs:
           cp .env.example .env
           sed -i "s/^MANDAT_API_TOKEN=.*/MANDAT_API_TOKEN=$(python3 -c 'import secrets;print(secrets.token_hex(32))')/" .env
           docker compose up -d --build --wait --wait-timeout 120
-          curl -fsS http://127.0.0.1:8000/health | tee /dev/stderr | grep -q '"auth_configured":true'
+          # Открытый /health — только статус, коммит и консоль; подробности — с токеном.
+          curl -fsS http://127.0.0.1:8000/health | tee /dev/stderr | grep -q '"status":"ok"'
+          TOKEN="$(grep '^MANDAT_API_TOKEN=' .env | cut -d= -f2)"
+          curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/health | grep -q '"auth_configured":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/v1/cases -H 'content-type: application/json' -d '{}')" = 401
           docker compose down
       - name: image vulnerability scan

@@ -516,9 +516,20 @@ def test_usage_rows_render_each_state():
     assert advisor._usd(0.000173) == "0,000173 $" and advisor._usd(0.25) == "0,25 $"
 
 
+# Учётная запись банка: подробный /health с расходом модели отвечает только на действующий токен.
+WATCHER = "watcher-token-" + "w" * 30
+WATCH = {"Authorization": f"Bearer {WATCHER}"}
+
+
+def _watchers() -> str:
+    from mandat.api.principals import hash_token
+
+    return json.dumps([{"name": "watch", "role": "auditor", "token_sha256": hash_token(WATCHER)}])
+
+
 @pytest.fixture
 def stand(provider):
-    client = TestClient(create_app(console=True, store=MemoryStore(), rate_per_min=0))
+    client = TestClient(create_app(console=True, store=MemoryStore(), rate_per_min=0, users=_watchers()))
     assert client.post("/console/api/session", json={}).status_code == 200
     return client
 
@@ -542,17 +553,21 @@ def test_stats_block_counts_calls_cache_hits_and_cost_without_secrets(stand, pro
     assert rows["Предохранитель"] == "в норме" and rows["Токены: запрос и ответ"] == "400 и 40"
     assert data["usage"]["calls"] == 1 and data["model"]["model"] == "stand-model" and data["model"]["paused"] is None
     assert "Ключ, запросы и ответы модели здесь не показываются" in data["note"]
-    health = stand.get("/health").json()["model"]
+    health = stand.get("/health", headers=WATCH).json()["model"]
     assert health["enabled"] is True and health["cache_hits"] == 1 and health["today"]["cost_usd"] == 0.0004
-    for text in (reply.text, stand.get("/health").text):
+    assert "model" not in stand.get("/health").json()
+    for text in (reply.text, stand.get("/health", headers=WATCH).text):
         assert SECRET not in text and llm.CHARTER_PROMPT[:40] not in text and "300 000" not in text
     assert TestClient(stand.app).get("/console/api/stats").status_code == 401
 
 
 def test_health_has_model_usage_only_on_the_stand(provider):
-    assert "model" not in TestClient(create_app(token="t" * 40, store=MemoryStore())).get("/health").json()
-    stand = TestClient(create_app(console=True, store=MemoryStore()))
-    model = stand.get("/health").json()["model"]
+    api = TestClient(create_app(token="t" * 40, store=MemoryStore()))
+    assert "model" not in api.get("/health", headers={"Authorization": "Bearer " + "t" * 40}).json()
+    stand = TestClient(create_app(console=True, store=MemoryStore(), users=_watchers()))
+    assert stand.get("/health").json() == {"status": "ok", "commit": None, "console": True}
+    assert set(stand.get("/health", headers={"Authorization": "Bearer nope"}).json()) == {"status", "commit", "console"}
+    model = stand.get("/health", headers=WATCH).json()["model"]
     assert model["enabled"] and model["calls"] == 0 and model["breaker"]["state"] == "closed"
 
 
@@ -561,7 +576,7 @@ def test_health_survives_a_broken_usage_counter(stand, monkeypatch):
         raise RuntimeError("счётчик сломан")
 
     monkeypatch.setattr(llm, "shared_economy", broken)
-    reply = stand.get("/health")
+    reply = stand.get("/health", headers=WATCH)
     assert reply.status_code == 200 and reply.json()["model"] == {"error": "счётчики модели недоступны"}
 
 
@@ -577,7 +592,7 @@ def test_console_says_the_rules_answer_when_the_budget_is_spent(stand, provider,
     stats = stand.get("/console/api/stats").json()
     rows = {r["label"]: r["value"] for r in stats["rows"]}
     assert rows["Осталось на день"].endswith("ответ дают только правила") and stats["note"].startswith("Дневной")
-    assert stand.get("/health").json()["model"]["today"]["exhausted"] is True
+    assert stand.get("/health", headers=WATCH).json()["model"]["today"]["exhausted"] is True
 
 
 def test_console_answers_at_once_while_the_breaker_is_open(stand, provider, monkeypatch):
@@ -598,7 +613,7 @@ def test_bad_answers_pause_the_model_only_for_the_session_that_caused_them(stand
         assert _consult(stand)["advice"]["proposed"] == 0
     paused = _consult(stand)["advice"]
     assert paused["paused"] == "session" and "для этой сессии" in paused["error"] and provider.hits == 3
-    snap = stand.get("/health").json()["model"]
+    snap = stand.get("/health", headers=WATCH).json()["model"]
     assert snap["breaker"]["state"] == "closed" and snap["breaker_opens"] == 0
     other = TestClient(stand.app)
     assert other.post("/console/api/session", json={}).status_code == 200

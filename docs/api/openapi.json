@@ -883,7 +883,20 @@
     },
     "/health": {
       "get": {
+        "description": "Живость: без токена — только статус, коммит и консоль. С действующим токеном — ещё движок, режим доступа,\nхранилище и на стенде расход модели с состоянием предохранителя: открытому адресу они не нужны.",
         "operationId": "health_health_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -896,6 +909,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Health"

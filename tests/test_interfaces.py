@@ -70,7 +70,11 @@ def test_api_closed_without_token_and_works_with_token():
     from mandat.api.app import create_app
 
     closed = TestClient(create_app(token=""))
-    assert closed.get("/health").json()["auth_configured"] is False
+    assert closed.get("/health").json() == {
+        "status": "ok",
+        "commit": closed.get("/health").json()["commit"],
+        "console": False,
+    }
     assert closed.post("/v1/cases", json={}).status_code == 503
 
     client = TestClient(create_app(token="secret"))
