@@ -118,10 +118,10 @@
         <div class="row"><label for="consult-case">Кейс</label><select id="consult-case" aria-describedby="consult-case-note"></select><span class="fine" id="consult-case-note">Кейсы, которые вы проверили в этой сессии.</span></div>
         <div class="row"><span class="label">Модель</span><label class="check"><input type="checkbox" id="consult-model" aria-describedby="consult-model-note"> Спросить модель по уставу</label><span class="fine" id="consult-model-note"></span></div>
       </div>
-      <div class="form-actions"><button class="btn primary" type="button" id="consult-go">Спросить консультанта</button></div>
+      <div class="form-actions"><button class="btn primary" type="button" id="consult-go">Спросить консультанта</button><span class="fine" id="consult-empty">Кейсов пока нет: консультант объясняет уже вынесенный вердикт. <button class="btn small ghost" type="button" id="consult-empty-go">Перейти к проверке</button></span></div>
     </div>
     <div id="consult-result" class="results" aria-live="polite"></div>
-    <article class="card">
+    <article class="card stack">
       <h2 class="section-title">Шлюз на ловушках: что не пропустит проверка</h2>
       <p class="note">Подставные ответы, которые могла бы вернуть модель: цитата не из устава, неверная сумма, «вправе подписать» при вердикте «на разбор», дата не из фактов. Решение считает тот же код шлюза, что работает с настоящей моделью.</p>
       <div class="form-actions"><button class="btn" type="button" id="gate-go">Проверить шлюз</button></div>

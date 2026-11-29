@@ -150,7 +150,7 @@ def test_full_registry_evicts_the_oldest_visitor_entry_and_keeps_the_baseline(tm
     visitor = _visitor(app)
     first, second = _visitor_draft(visitor)["id"], _visitor_draft(visitor)["id"]
     assert _ids(store) == baseline | {first, second}
-    third = _visitor_draft(_visitor(app))["id"]
+    third = _visitor_draft(visitor)["id"]
     assert _ids(store) == baseline | {second, third}
     [record] = _evictions(tmp_path)
     assert record["case_id"] == first and record["actor"] == "stand-rollover" and record["role"] == "system"
@@ -163,12 +163,34 @@ def test_full_registry_evicts_the_oldest_visitor_entry_and_keeps_the_baseline(tm
     created = next(r for r in records if r["action"] == "conclusion_create" and r["case_id"] == first)
     assert record["payload_hash"] == created["payload_hash"]
     assert journal.verify_journal(tmp_path / "j.jsonl").ok
-    # Записи посетителей вытесняются по очереди, а базовые остаются при любом числе новых черновиков.
+    # Записи посетителя вытесняются по очереди, а базовые остаются при любом числе новых черновиков.
     for _ in range(3):
-        _visitor_draft(_visitor(app))
+        _visitor_draft(visitor)
     ids = _ids(store)
     assert baseline <= ids and len(ids) == 4 and second not in ids and third not in ids
     assert len(_evictions(tmp_path)) == 4
+
+
+def test_a_visitor_never_evicts_another_visitors_draft(tmp_path, monkeypatch):
+    """Находка внешнего аудита: при полном реестре черновик посетителя A вытеснял черновик посетителя B — у жюри
+    мог пропасть черновик, который оно только что записало. Теперь место уступают только записи той же сессии."""
+    monkeypatch.setattr(conclusion_api, "MAX_PER_OGRN", 3)
+    store = MemoryStore()
+    app = _stand(tmp_path, store)
+    baseline = _baseline(app)["id"]
+    a, b = _visitor(app), _visitor(app)
+    mine, theirs = _visitor_draft(a)["id"], _visitor_draft(b)["id"]
+    assert _ids(store) == {baseline, mine, theirs}
+    reply = _visitor(app).post("/console/api/conclusions", json={"reading": "no_restriction", "basis": "x"})
+    assert reply.status_code == 429 and "чужие черновики" in reply.json()["detail"]
+    assert _ids(store) == {baseline, mine, theirs} and _evictions(tmp_path) == []
+    newer = _visitor_draft(a)["id"]
+    assert _ids(store) == {baseline, theirs, newer}, "A уступил место своим же черновиком, черновик B на месте"
+    [record] = _evictions(tmp_path)
+    assert record["case_id"] == mine and record["details"]["for_conclusion"] == newer
+    # Учётная запись банка (не посетитель) место получает за счёт самой старой записи любого посетителя.
+    bank = _baseline(app, "rv")["id"]
+    assert _ids(store) == {baseline, newer, bank}
 
 
 def test_registry_full_of_baseline_entries_still_refuses_on_the_stand(tmp_path, monkeypatch):
@@ -203,10 +225,11 @@ def test_eviction_is_journaled_before_the_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(conclusion_api, "MAX_PER_OGRN", 1)
     store = MemoryStore()
     app = _stand(tmp_path, store)
-    kept = _visitor_draft(_visitor(app))["id"]
+    visitor = _visitor(app)
+    kept = _visitor_draft(visitor)["id"]
     path = tmp_path / "j.jsonl"
     path.write_text(path.read_text(encoding="utf-8") + "{не json\n", encoding="utf-8")
-    reply = _visitor(app).post("/console/api/conclusions", json={"reading": "no_restriction", "basis": "x"})
+    reply = visitor.post("/console/api/conclusions", json={"reading": "no_restriction", "basis": "x"})
     assert reply.status_code == 503 and "журнал" in reply.json()["detail"]
     assert _ids(store) == {kept}
 
@@ -231,11 +254,21 @@ def test_concurrent_drafts_never_exceed_the_cap_and_each_eviction_is_journaled_o
         t.start()
     for t in threads:
         t.join()
-    assert statuses == [200] * 16
+    # Три свободных места достаются первым черновикам; дальше черновик проходит, только если вытесняет запись
+    # своей же сессии, остальные получают 429. Предел не превышается, каждое вытеснение — одна запись в журнале.
+    assert set(statuses) <= {200, 429} and statuses.count(200) >= 3
     ids = _ids(store)
     assert len(ids) == 5 and baseline <= ids
-    evicted = [r["case_id"] for r in _evictions(tmp_path)]
-    assert len(evicted) == 2 + 16 - 5 and len(set(evicted)) == len(evicted) and not set(evicted) & ids
+    evictions = _evictions(tmp_path)
+    evicted = [r["case_id"] for r in evictions]
+    assert statuses.count(200) == 3 + len(evicted)
+    assert len(set(evicted)) == len(evicted) and not set(evicted) & ids
+    authors = {
+        r["case_id"]: r["actor"]
+        for r in journal.read_journal(tmp_path / "j.jsonl")
+        if r["action"] == "conclusion_create"
+    }
+    assert all(authors[r["case_id"]] == authors[r["details"]["for_conclusion"]] for r in evictions), "только своё"
     assert journal.verify_journal(tmp_path / "j.jsonl").ok
 
 

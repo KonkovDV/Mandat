@@ -5,7 +5,10 @@
 
 * запись посетителя — черновик учётной записи сессии консоли с пометкой ``visitor`` (``review/conclusions.py``) —
   живёт ``MANDAT_STAND_REGISTRY_TTL_HOURS`` часов, по умолчанию 24, и уходит при следующем обращении к реестру;
-* при полном реестре новый черновик вытесняет самую старую запись посетителя.
+* при полном реестре новый черновик посетителя вытесняет самый старый черновик своей же сессии: чужие записи
+  посетитель не вытесняет, и черновик, который показывают жюри или коллеге, не пропадает из-за чужих черновиков.
+  Если своих записей в реестре нет, черновик получает 429, пока место не освободит срок хранения. Запись учётной
+  записи банка (не посетителя) место получает за счёт самой старой записи любого посетителя.
 
 Запись без пометки — базовая: её пишут учётные записи ``MANDAT_API_USERS``, и чистка её не трогает. Если реестр
 полон базовыми записями, черновик получает 429, как раньше.
@@ -43,7 +46,7 @@ _HOURS = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,3})?")
 ACTOR = "stand-rollover"
 REASONS = {
     "ttl": "запись посетителя стенда старше срока хранения",
-    "cap": "реестр организации полон: место новой записи уступила самая старая запись посетителя",
+    "cap": "реестр организации полон: место новой записи уступила самая старая запись посетителя той же сессии",
 }
 Row = tuple[str, dict[str, Any], int]
 log = logging.getLogger("mandat.api")
@@ -132,23 +135,36 @@ class Rollover:
                     kept.append(row)
         return kept
 
-    def room(self, rows: Sequence[Row], *, cap: int) -> bool:
-        """Хватит ли места одной новой записи, если вытеснить записи посетителей. Только чтение."""
-        extra = len(rows) + 1 - cap
-        return extra <= 0 or (not protected() and sum(visitor(body) for _, body, _ in rows) >= extra)
+    @staticmethod
+    def _yields(body: Mapping[str, Any], session: str | None) -> bool:
+        """Может ли запись уступить место новой: запись посетителя, а для посетителя — только своей сессии."""
+        if not visitor(body):
+            return False
+        return session is None or body.get("visitor_session") == session
 
-    def make_room(self, rows: Sequence[Row], *, cap: int, for_conclusion: str) -> bool:
+    def room(self, rows: Sequence[Row], *, cap: int, session: str | None = None) -> bool:
+        """Хватит ли места одной новой записи, если вытеснить записи посетителей. Только чтение.
+
+        ``session`` — сессия консоли автора-посетителя: ему место уступают только записи его сессии.
+        """
+        extra = len(rows) + 1 - cap
+        return extra <= 0 or (not protected() and sum(self._yields(body, session) for _, body, _ in rows) >= extra)
+
+    def make_room(self, rows: Sequence[Row], *, cap: int, for_conclusion: str, session: str | None = None) -> bool:
         """Освободить место одной новой записи: уходят самые старые записи посетителей. Зовётся под ``lock``.
 
-        False — места нет: реестр полон базовыми записями или режим защищённый. Сбой журнала — исключение, и
-        запись остаётся: вытеснения без записи в журнале не бывает.
+        Для автора-посетителя (``session``) уходят только записи его же сессии: чужой черновик он не вытесняет.
+        False — места нет: реестр полон базовыми и чужими записями или режим защищённый. Сбой журнала —
+        исключение, и запись остаётся: вытеснения без записи в журнале не бывает.
         """
         extra = len(rows) + 1 - cap
         if extra <= 0:
             return True
         if protected():
             return False
-        oldest = sorted((row for row in rows if visitor(row[1])), key=lambda row: (created_at(row[1]), row[0]))
+        oldest = sorted(
+            (row for row in rows if self._yields(row[1], session)), key=lambda row: (created_at(row[1]), row[0])
+        )
         if len(oldest) < extra:
             return False
         freed = 0

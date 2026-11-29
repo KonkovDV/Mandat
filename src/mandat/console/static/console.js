@@ -170,6 +170,7 @@
     notice.timer = setTimeout(() => { $("#notice").hidden = true; }, 9000);
   }
   $("#notice-close").addEventListener("click", () => { $("#notice").hidden = true; });
+  $("#consult-empty-go").addEventListener("click", () => selectTab("check", true));
   function busy(button, on, label) {
     if (!button) return;
     if (on) {
@@ -327,6 +328,8 @@
     if (!state.session) return;
     state.session.cases = cases;
     const select = clear($("#consult-case"));
+    $("#consult-go").disabled = !cases.length;
+    $("#consult-empty").hidden = !!cases.length;
     if (!cases.length) {
       select.append(el("option", "", "Сначала проверьте кейс на вкладке «Проверка»"));
       select.disabled = true;
@@ -979,7 +982,7 @@
     $("#registry-client").textContent = "Клиент: " + c.name + ", ОГРН " + c.ogrn + ". Заключение привязано к редакции устава — отпечатку sha256 " + c.charter_sha256.slice(0, 12) +
       "…: пока устав тот же, строгий профиль применяет заключение ко всем платежам клиента." +
       (terms ? " Реестр стенда общий для всех посетителей: запись посетителя хранится " + hours(terms.ttl_hours) + ", а при " +
-        terms.cap + " записях новый черновик вытесняет самую старую запись посетителя." : "");
+        terms.cap + " записях новый черновик вытесняет самый старый черновик вашей же сессии — чужие записи остаются на месте." : "");
     if (!reply.data.items.length) target.append(emptyState("Заключений пока нет", "Запишите черновик: вывод по уставу и основание. Утвердит его юрист вашей сессии."));
     reply.data.items.forEach((item) => target.append(conclusionCard(item)));
   }

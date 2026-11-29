@@ -1391,21 +1391,29 @@ def create_app(
             ) from exc
         return conclusion_view(conclusion_id, body, version)
 
-    def registry_full() -> ApiProblem:
-        return ApiProblem(
-            429,
-            f"в реестре организации уже {conclusion_api.MAX_PER_OGRN} заключений: прежние архивирует банк",
-            f"conclusions: quota {conclusion_api.MAX_PER_OGRN}",
-        )
+    def registry_full(principal: Principal | None = None) -> ApiProblem:
+        cap = conclusion_api.MAX_PER_OGRN
+        detail = f"в реестре организации уже {cap} заключений: прежние архивирует банк"
+        if principal is not None and principal.visitor:
+            detail = (
+                f"в реестре организации уже {cap} заключений, и записей вашей сессии среди них нет: чужие черновики "
+                "ваш не вытесняет, место освободится, когда истечёт срок хранения записей посетителей"
+            )
+        return ApiProblem(429, detail, f"conclusions: quota {cap}")
 
-    def room_for(ogrn: str) -> None:
+    def yielding_session(principal: Principal) -> str | None:
+        """Чьи записи уступают место черновику: посетителю стенда — только записи его сессии, банку — любого."""
+        return (principal.session or "") if principal.visitor else None
+
+    def room_for(ogrn: str, principal: Principal) -> None:
         """Предел реестра организации. На стенде место уступают записи посетителей (``console/rollover.py``)."""
         rows = registry_rows(ogrn)
         cap = conclusion_api.MAX_PER_OGRN
-        if len(rows) >= cap and not (rollover is not None and rollover.room(rows, cap=cap)):
-            raise registry_full()
+        session = yielding_session(principal)
+        if len(rows) >= cap and not (rollover is not None and rollover.room(rows, cap=cap, session=session)):
+            raise registry_full(principal)
 
-    def make_room(ogrn: str, for_conclusion: str) -> None:
+    def make_room(ogrn: str, for_conclusion: str, principal: Principal) -> None:
         """Стенд, под ``registry_guard``: место новой записи освобождают самые старые записи посетителей.
 
         Вытеснение сначала пишется в журнал: сбой журнала — 503, и запись остаётся. Вне стенда ничего не делает.
@@ -1414,7 +1422,12 @@ def create_app(
             return
         rows = registry_rows(ogrn)
         try:
-            freed = rollover.make_room(rows, cap=conclusion_api.MAX_PER_OGRN, for_conclusion=for_conclusion)
+            freed = rollover.make_room(
+                rows,
+                cap=conclusion_api.MAX_PER_OGRN,
+                for_conclusion=for_conclusion,
+                session=yielding_session(principal),
+            )
         except (ValueError, OSError, journal.JournalKeyMissing) as exc:
             cause = f"journal: {type(exc).__name__}"
             raise ApiProblem(503, "журнал аудита недоступен, заключение не записано", cause) from exc
@@ -1422,7 +1435,7 @@ def create_app(
             cause = f"store: {type(exc).__name__}"
             raise ApiProblem(503, "хранилище недоступно, заключение не записано", cause) from exc
         if not freed:
-            raise registry_full()
+            raise registry_full(principal)
 
     @app.post("/v1/conclusions", dependencies=[Depends(strict_json_object)])
     def create_conclusion(payload: ConclusionDraft, principal: Principal = Depends(writer)) -> dict[str, Any]:
@@ -1432,7 +1445,7 @@ def create_app(
         """
         # На стенде полный реестр не отказывает, пока в нём есть записи посетителей: самая старая уступает место.
         conclusion_journal()
-        room_for(payload.ogrn)
+        room_for(payload.ogrn, principal)
         cid = lifecycle.new_id()
         fields, actor, now = payload.model_dump(), actor_of(principal), datetime.now(UTC)
         if rollover is not None:
@@ -1442,7 +1455,7 @@ def create_app(
             except lifecycle.ConclusionError as exc:
                 raise conclusion_problem(exc) from exc
         with registry_guard():
-            make_room(payload.ogrn, cid)
+            make_room(payload.ogrn, cid, principal)
             try:
                 body = lifecycle.create(
                     fields,
@@ -1574,7 +1587,7 @@ def create_app(
         ogrn = str((report.get("organization") or {}).get("ogrn") or "")
         if not ogrn_ok(ogrn):
             raise HTTPException(409, "у организации кейса нет верного ОГРН юрлица: заключение не к чему привязать")
-        room_for(ogrn)
+        room_for(ogrn, principal)
         proposal = advisory_draft.Proposal("case", (), "документы кейса не переданы: проект пуст, юрист заполняет его")
         if payload.manifest is not None:
             try:
@@ -1588,7 +1601,7 @@ def create_app(
             proposal = advisory_draft.propose(case)
         cid = lifecycle.new_id()
         with registry_guard():
-            make_room(ogrn, cid)
+            make_room(ogrn, cid, principal)
             try:
                 body = lifecycle.draft_from_case(
                     ogrn=ogrn,
