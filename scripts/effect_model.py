@@ -33,13 +33,22 @@ SCENARIOS = Path(__file__).resolve().parents[1] / "src" / "mandat" / "data" / "e
 MODEL_VALUES = Path(__file__).resolve().parents[1] / "submission" / "analytics" / "out" / "model_values.json"
 
 
+def clients(p: dict[str, object]) -> float:
+    """Клиенты в расчёте — юрлица: все бизнес-клиенты ВТБ (M-09) × доля юрлиц по реестру МСП (M-20).
+
+    У ИП нет ЕГРЮЛ и устава, а МЧД от ИП «Мандат» не разбирает, поэтому ИП в базу эффекта не входят.
+    """
+    return float(p["clientsAll"]) * float(p["legalEntityShare"])  # type: ignore[arg-type]
+
+
 def scenarios(path: Path = SCENARIOS) -> list[dict[str, object]]:
     """Сценарии слайда 9. Минуты считаются на кейс, включая разбор, поэтому множителя покрытия нет."""
     p = json.loads(path.read_text(encoding="utf-8"))
+    base = clients(p)
     loss_per_incident = p["lossPerQuarterMln"] / p["incidentsPerQuarter"]
     out = []
     for i, name in enumerate(p["names"]):
-        fte = p["clients"] * p["eventShare"][i] * p["minutesSaved"][i] / 60 / p["hoursPerFte"]
+        fte = base * p["eventShare"][i] * p["minutesSaved"][i] / 60 / p["hoursPerFte"]
         incidents = p["incidentsPerQuarter"] * 4 * p["vtbShare"][i] * p["authorityShare"][i]
         out.append(
             {
@@ -48,7 +57,9 @@ def scenarios(path: Path = SCENARIOS) -> list[dict[str, object]]:
                 "prevented_loss_mln_rub": round(incidents * loss_per_incident),
                 "incidents_per_year": round(incidents, 2),
                 "params": {
-                    "clients": p["clients"],
+                    "clients_all": p["clientsAll"],
+                    "legal_entity_share": p["legalEntityShare"],
+                    "clients": round(base),
                     "event_share": p["eventShare"][i],
                     "minutes_saved": p["minutesSaved"][i],
                     "hours_per_fte": p["hoursPerFte"],
