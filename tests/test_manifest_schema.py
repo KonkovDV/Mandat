@@ -7,7 +7,7 @@ import json
 
 import jsonschema
 import pytest
-from conftest import ROOT
+from conftest import ROOT, arabic_digits, fullwidth_digits
 
 from mandat.intake.case_loader import CaseError, load_case_dir, load_case_inline
 from mandat.services.verify import verify_case
@@ -78,6 +78,17 @@ INVALID = {
         ("registry", "N-1"), {"status": "active", "observed_at": "2026-10-01T10:00:00"}
     ),
     "registry principal_inn short": _set(("registry", "N-1"), {"status": "active", "principal_inn": "123"}),
+    # Цифры не ASCII: ИНН из «３» и «٣» отвергают и загрузчик, и схема, а не поиск в реестре потом.
+    "registry principal_inn fullwidth": _set(
+        ("registry", "N-1"), {"status": "active", "principal_inn": fullwidth_digits("7707083893")}
+    ),
+    "registry representative_inn arabic": _set(
+        ("registry", "N-1"), {"status": "active", "representative_inn": arabic_digits("500100732259")}
+    ),
+    "registry event_date arabic": _set(
+        ("registry", "N-1"), {"status": "active", "event_date": arabic_digits("2026-03-01")}
+    ),
+    "operation.date fullwidth": _set(("operation", "date"), fullwidth_digits("2026-10-20")),
     "charter_disposition unknown": _set(("charter_disposition",), "maybe"),
     "subdelegation form unknown": _set(("subdelegation_forms",), {"N-1": "oral"}),
     # Одна МЧД под двумя ключами разного написания: ответ реестра выбирал бы порядок ключей в JSON.

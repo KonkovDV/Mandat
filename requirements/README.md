@@ -6,6 +6,7 @@
 - `dev.lock` — всё для CI: `[dev,api,cedar,redis]` (в `dev` входит `tuf` для тестов `audit/trust.py`).
 - `pip.lock` — сам pip для CI, Docker и run-demo.
 - `tools.lock` — build, cyclonedx-bom, pip-audit для CI; ставится в отдельное окружение.
+- `extras.lock` — ядро и необязательные extras `[api-fast,pkcs11,aws,tsa,tuf]` для операторов, которые подключают HSM, KMS, метку времени или быстрый сервер; CI проверяет его `pip-audit`.
 - `build.lock` — сборочный бэкенд `setuptools` из `build.in`; пакет ставится с `--no-build-isolation`, иначе pip скачал бы бэкенд без хешей.
 
 Пересборка после изменения `pyproject.toml`:
@@ -16,9 +17,10 @@ uv pip compile pyproject.toml --extra dev --extra api --extra cedar --extra redi
 uv pip compile requirements/pip.in --universal --python-version 3.11 --generate-hashes -o requirements/pip.lock
 uv pip compile requirements/tools.in --universal --python-version 3.11 --generate-hashes -o requirements/tools.lock
 uv pip compile requirements/build.in --universal --python-version 3.11 --generate-hashes -o requirements/build.lock
+uv pip compile pyproject.toml --extra api-fast --extra pkcs11 --extra aws --extra tsa --extra tuf --universal --python-version 3.11 --generate-hashes -o requirements/extras.lock
 ```
 
-Сам пакет ставится поверх без зависимостей: `pip install --no-deps --no-build-isolation -e .`.
+Сам пакет ставится поверх без зависимостей: `pip install --no-deps --no-build-isolation -e .`. Extras оператор ставит так же, из lock-файла: `pip install --require-hashes -r requirements/extras.lock`, затем пакет с `--no-deps`.
 
 ## Обновление версий
 

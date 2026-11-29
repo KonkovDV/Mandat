@@ -43,6 +43,8 @@ FIELDS = (
     "revoked_at",
     "recheck_at",
     "recheck_case",
+    # Запись посетителя стенда: реестр стенда держит её ограниченное время (console/rollover.py).
+    "visitor",
 )
 
 

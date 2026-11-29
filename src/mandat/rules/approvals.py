@@ -61,7 +61,7 @@ MAX_FILE_BYTES = 1024 * 1024
 MAX_RECORDS = 1000
 MAX_TEXT = 300
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class ApprovalError(ValueError):

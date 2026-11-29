@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import fakeredis
 import pytest
+from conftest import arabic_digits, fullwidth_digits
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
@@ -228,6 +229,13 @@ def test_forged_signature_and_garbage_credential_are_refusals_not_errors(issuer,
         {"nonce": "short"},
         {"representative_inn": "12345"},
         {"extra": "field"},
+        # Цифры не ASCII: схема запроса отвергает «３» и «٣» сама, до сверки с удостоверением.
+        {"representative_inn": fullwidth_digits(REP_INN)},
+        {"representative_inn": arabic_digits(REP_INN)},
+        {"organization_inn": fullwidth_digits(ORG_INN)},
+        {"organization_inn": arabic_digits(ORG_INN)},
+        {"operation_date": fullwidth_digits(_today())},
+        {"operation_date": arabic_digits(_today())},
     ],
 )
 def test_malformed_request_is_422(issuer, tmp_path, change):

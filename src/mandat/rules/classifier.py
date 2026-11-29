@@ -24,6 +24,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from mandat.data import load_json, sha256_json
+from mandat.domain.identifiers import ascii_digits
 from mandat.strictjson import strict_loads
 
 
@@ -92,7 +93,7 @@ def max_age_days() -> int:
     raw = os.environ.get(MAX_AGE_ENV, "").strip()
     if not raw:
         return DEFAULT_MAX_AGE_DAYS
-    if not raw.isdigit() or int(raw) > 365:
+    if not ascii_digits(raw) or int(raw) > 365:
         raise ValueError(f"{MAX_AGE_ENV}: целое число дней от 0 до 365")
     return int(raw)
 

@@ -91,7 +91,8 @@ REPLAYED = (
 NO_TOKEN = f"токен {TOKEN_ENV} не действует: учётной записи нет, срок истёк или она отозвана"
 INTERNAL = "внутренняя ошибка «Мандата»: ответа нет. Нет ответа — нет допуска: передайте запрос сотруднику банка."
 
-_INN = {"type": "string", "pattern": r"^\d{10}(\d{2})?$"}
+# Шаблоны схемы инструментов — только цифры ASCII: валидатор на Python понимает \d шире, чем ECMA-262.
+_INN = {"type": "string", "pattern": r"^[0-9]{10}([0-9]{2})?$"}
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "check_authority",
@@ -190,7 +191,7 @@ TOOLS: list[dict[str, Any]] = [
                             "type": "object",
                             "required": ["operation_date"],
                             "properties": {
-                                "operation_date": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"},
+                                "operation_date": {"type": "string", "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
                                 "amount_rub": {"type": "integer", "minimum": 0},
                             },
                         },

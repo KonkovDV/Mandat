@@ -1,37 +1,50 @@
 """Расход и устойчивость модели-советника: предохранитель, дневной бюджет, кэш принятых ответов и счётчики.
 
-* Предохранитель. После ``breaker_failures`` неудач подряд — сбой сети, тайм-аут, ответ не JSON или ответ, ни один
-  факт которого не прошёл шлюз, — модель считается недоступной ``breaker_seconds`` секунд: вызовы за это время не
-  уходят в сеть и сразу получают ``ModelPaused``, консультант отвечает по правилам. Затем идёт один пробный вызов:
-  удачный закрывает предохранитель, неудачный открывает его снова.
+* Предохранитель. После ``breaker_failures`` неудач провайдера подряд — сбой сети, тайм-аут, HTTP 5xx или 429 —
+  модель считается недоступной ``breaker_seconds`` секунд: вызовы за это время не уходят в сеть и сразу получают
+  ``ModelPaused``, консультант отвечает по правилам. Затем идёт один пробный вызов: ответ провайдера закрывает
+  предохранитель, неудача открывает его снова. Неудача по содержанию — ответ не JSON, ни одного принятого факта,
+  отказ 4xx, ответ позже срока консоли — зависит от запроса, а устав может вызвать её сам: она считается, но общий
+  предохранитель не трогает. Паузу за неё получает только сессия консоли, которая прислала такой запрос.
 * Дневной бюджет. Стоимость вызова — поле ``usage.cost`` ответа провайдера (OpenRouter присылает его при
-  ``"usage": {"include": true}``). Когда расход за день по Москве доходит до потолка, модель выключена до полуночи
-  по Москве. Вызов, начатый до потолка, завершается: превышение — не больше стоимости вызовов, которые уже шли.
+  ``"usage": {"include": true}``). Провайдер без стоимости (Yandex AI Studio) бюджет не обходит: за день по Москве
+  считаются ещё вызовы и токены — из ``usage``, а без него по длине запроса и ответа. Когда расход денег, токенов
+  или вызовов доходит до потолка, модель выключена до полуночи по Москве. Вызов, начатый до потолка, завершается:
+  превышение — не больше расхода вызовов, которые уже шли. Счётчики дня лежат в файле ``budget_file``: перезапуск
+  службы их не обнуляет.
 * Кэш. Ответ, который шлюз принял целиком, хранится в памяти по SHA-256 точных сообщений и модели: такой же запрос
   получает его без вызова модели. Ответ не JSON, с отброшенным фактом или ошибка в кэш не попадают.
 * Счётчики: вызовы, неудачи, открытия предохранителя, попадания в кэш, токены и стоимость — без ключей, текста
   запросов и ответов.
 
-Здесь нет сети и чтения окружения: настройки ``MANDAT_LLM_*`` читает ``advisory/llm.py``, там же живёт общий на
-процесс экземпляр ``Economy``. Всё хранится в памяти процесса: перезапуск службы обнуляет счётчики, расход дня и кэш.
+Здесь нет сети и чтения окружения: настройки читает ``advisory/llm.py``, там же живёт общий на процесс экземпляр
+``Economy``. Кроме счётчиков дня из ``budget_file`` всё хранится в памяти процесса: перезапуск обнуляет кэш и
+счётчики с запуска службы.
 """
 
 from __future__ import annotations
 
+import json
 import math
+import os
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 MOSCOW = ZoneInfo("Europe/Moscow")
+# Оценка токенов по длине текста, когда провайдер их не прислал: с запасом для русского текста.
+CHARS_PER_TOKEN = 3
 # Ответ модели длиннее этого в кэш не кладётся: память кэша ограничена и числом записей, и размером каждой.
 MAX_CACHED_CHARS = 64 * 1024
 CLOSED, OPEN, HALF_OPEN = "closed", "open", "half_open"
+# Неудачи провайдера, а не запроса: только они открывают общий на процесс предохранитель.
+SHARED_FAILURES = frozenset({"network", "timeout", "http"})
 
 
 @dataclass(frozen=True)
@@ -43,6 +56,10 @@ class Settings:
     budget_usd_per_day: float = 1.0
     cache_entries: int = 256
     cache_seconds: float = 24 * 3600.0
+    # Потолки дня без стоимости в ответе: токены запроса и ответа и число вызовов. 0 выключает модель.
+    budget_tokens_per_day: int = 1_000_000
+    budget_calls_per_day: int = 1000
+    budget_file: str | None = None
 
 
 def _count(raw: object) -> int:
@@ -68,10 +85,17 @@ class Usage:
     cost_usd: float = 0.0
 
     @classmethod
-    def of(cls, raw: object) -> Usage:
-        if not isinstance(raw, dict):
-            return cls()
-        return cls(_count(raw.get("prompt_tokens")), _count(raw.get("completion_tokens")), _money(raw.get("cost")))
+    def of(cls, raw: object, *, sent_chars: int = 0, answer_chars: int = 0) -> Usage:
+        """Расход из ``usage``. Без числа токенов — оценка по длине: знак русского текста — не меньше трети токена."""
+        usage = raw if isinstance(raw, dict) else {}
+        prompt, completion = _count(usage.get("prompt_tokens")), _count(usage.get("completion_tokens"))
+        if not prompt and not completion:
+            prompt, completion = math.ceil(sent_chars / CHARS_PER_TOKEN), math.ceil(answer_chars / CHARS_PER_TOKEN)
+        return cls(prompt, completion, _money(usage.get("cost")))
+
+    @property
+    def tokens(self) -> int:
+        return self.prompt_tokens + self.completion_tokens
 
 
 class ModelPaused(RuntimeError):
@@ -147,25 +171,78 @@ def next_midnight(now: float) -> datetime:
 
 
 class DailyBudget:
-    """Расход за день по Москве и его потолок. С новым днём расход начинается с нуля."""
+    """Расход за день по Москве — деньги, токены и вызовы — и их потолки. С новым днём счёт начинается с нуля.
 
-    def __init__(self, cap_usd: float) -> None:
-        self.cap = cap_usd
+    ``path`` — файл со счётчиками дня: служба после перезапуска продолжает тот же день, а не начинает его заново.
+    Файл пишется целиком через временный и ``os.replace``; нечитаемый файл — день с нуля.
+    """
+
+    def __init__(
+        self, cap_usd: float, cap_tokens: int | None = None, cap_calls: int | None = None, path: str | None = None
+    ) -> None:
+        self.cap, self.cap_tokens, self.cap_calls = cap_usd, cap_tokens, cap_calls
         self.day: date | None = None
         self.spent = 0.0
+        self.tokens = 0
+        self.calls = 0
+        self.path: Path | None = None
+        self.attach(path)
+
+    def attach(self, path: str | None) -> None:
+        """Файл счётчиков: прочитать день из него, если он сегодняшний по записи."""
+        self.path = Path(path) if path else None
+        if self.path is None:
+            return
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            day = date.fromisoformat(str(saved["day"]))
+            spent, tokens, calls = _money(saved.get("usd")), _count(saved.get("tokens")), _count(saved.get("calls"))
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        self.day, self.spent, self.tokens, self.calls = day, spent, tokens, calls
+
+    def _save(self) -> None:
+        if self.path is None or self.day is None:
+            return
+        data = {"day": self.day.isoformat(), "usd": round(self.spent, 6), "tokens": self.tokens, "calls": self.calls}
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except OSError:
+            return  # счётчики дня в памяти остаются верными; файл догонит следующей записью
 
     def _roll(self, now: float) -> None:
         today = moscow_day(now)
         if today != self.day:
-            self.day, self.spent = today, 0.0
+            self.day, self.spent, self.tokens, self.calls = today, 0.0, 0, 0
 
-    def add(self, cost_usd: float, now: float) -> None:
+    def add(self, cost_usd: float, now: float, tokens: int = 0) -> None:
         self._roll(now)
         self.spent += cost_usd
+        self.tokens += tokens
+        self._save()
+
+    def call(self, now: float) -> None:
+        self._roll(now)
+        self.calls += 1
+        self._save()
 
     def exhausted(self, now: float) -> bool:
         self._roll(now)
-        return self.spent >= self.cap
+        over_tokens = self.cap_tokens is not None and self.tokens >= self.cap_tokens
+        over_calls = self.cap_calls is not None and self.calls >= self.cap_calls
+        return self.spent >= self.cap or over_tokens or over_calls
+
+    def reason(self, now: float) -> str:
+        """Какой потолок дня выбран: деньги, токены или вызовы."""
+        self._roll(now)
+        if self.spent >= self.cap:
+            return f"бюджет {self.cap:g} $"
+        if self.cap_tokens is not None and self.tokens >= self.cap_tokens:
+            return f"{self.cap_tokens:,} токенов".replace(",", " ")
+        return f"{self.cap_calls or 0:,} вызовов".replace(",", " ")
 
     def left(self, now: float) -> float:
         self._roll(now)
@@ -231,7 +308,12 @@ class Economy:
         self._clock, self._monotonic = clock, monotonic
         self._lock = threading.Lock()
         self.breaker = Breaker(self.settings.breaker_failures, self.settings.breaker_seconds)
-        self.budget = DailyBudget(self.settings.budget_usd_per_day)
+        self.budget = DailyBudget(
+            self.settings.budget_usd_per_day,
+            self.settings.budget_tokens_per_day,
+            self.settings.budget_calls_per_day,
+            self.settings.budget_file,
+        )
         self.cache = AnswerCache(self.settings.cache_entries, self.settings.cache_seconds)
         self.calls = self.failures = self.breaker_opens = self.cache_hits = 0
         self.prompt_tokens = self.completion_tokens = 0
@@ -247,12 +329,16 @@ class Economy:
             self.settings = settings
             self.breaker.threshold, self.breaker.seconds = settings.breaker_failures, settings.breaker_seconds
             self.budget.cap = settings.budget_usd_per_day
+            self.budget.cap_tokens = settings.budget_tokens_per_day
+            self.budget.cap_calls = settings.budget_calls_per_day
+            if settings.budget_file != (str(self.budget.path) if self.budget.path else None):
+                self.budget.attach(settings.budget_file)
             self.cache.entries, self.cache.seconds = settings.cache_entries, settings.cache_seconds
             self.cache.trim(self._monotonic())
 
     def _budget_pause(self, now: float) -> ModelPaused:
-        cap = f"{self.budget.cap:g}"
-        note = f"дневной бюджет модели ({cap} $) исчерпан: до 00:00 по Москве ответ дают только правила"
+        cap = self.budget.reason(now)
+        note = f"дневной бюджет модели ({cap}) исчерпан: до 00:00 по Москве ответ дают только правила"
         return ModelPaused("budget", next_midnight(now), note)
 
     def _breaker_pause(self, now: float, tick: float) -> ModelPaused:
@@ -275,6 +361,7 @@ class Economy:
                 self.refused["breaker"] = self.refused.get("breaker", 0) + 1
                 raise self._breaker_pause(now, tick)
             self.calls += 1
+            self.budget.call(now)
 
     def paused(self) -> ModelPaused | None:
         """Почему модель сейчас не вызывается, без пробного вызова: для строки состояния консоли."""
@@ -292,14 +379,15 @@ class Economy:
             self.prompt_tokens += usage.prompt_tokens
             self.completion_tokens += usage.completion_tokens
             self.cost_usd += usage.cost_usd
-            self.budget.add(usage.cost_usd, self._clock())
+            self.budget.add(usage.cost_usd, self._clock(), usage.tokens)
 
     def failed(self, kind: str) -> None:
-        """Неудача вызова: ``network``, ``http``, ``timeout``, ``format``, ``non_json`` или ``ungrounded``."""
+        """Неудача вызова. Провайдер (``network``, ``timeout``, ``http``) — шаг общего предохранителя; содержание
+        (``format``, ``rejected``, ``non_json``, ``ungrounded``, ``late``) — только счётчик."""
         with self._lock:
             self.failures += 1
             self.failure_kinds[kind] = self.failure_kinds.get(kind, 0) + 1
-            if self.breaker.failure(self._monotonic()):
+            if kind in SHARED_FAILURES and self.breaker.failure(self._monotonic()):
                 self.breaker_opens += 1
 
     def succeeded(self) -> None:
@@ -343,6 +431,10 @@ class Economy:
                     "cost_usd": round(self.budget.spent, 6),
                     "cap_usd": self.budget.cap,
                     "left_usd": round(self.budget.left(now), 6),
+                    "tokens": self.budget.tokens,
+                    "cap_tokens": self.budget.cap_tokens,
+                    "calls": self.budget.calls,
+                    "cap_calls": self.budget.cap_calls,
                     "exhausted": exhausted,
                     "resumes_at": next_midnight(now).isoformat() if exhausted else None,
                 },

@@ -9,7 +9,7 @@ import re
 import threading
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, arabic_digits, fullwidth_digits
 from fastapi.testclient import TestClient
 
 from mandat import cli
@@ -258,6 +258,16 @@ def test_check_tab_demo_and_upload_with_evidence_and_report(app):
         ({"registry_status": "maybe"}, "реестре"),
         ({"charter": 5}, "строкой"),
         ({"requester": None}, "заявитель"),
+        # Цифры не ASCII: «３» и «٣» отвергает форма загрузки, а не загрузчик кейса после неё.
+        ({"operation": {"code": "PAYMENT_SIGN", "date": fullwidth_digits("2026-10-20")}}, "ГГГГ"),
+        ({"operation": {"code": "PAYMENT_SIGN", "date": arabic_digits("2026-10-20")}}, "ГГГГ"),
+        ({"requester": {"full_name": "А", "inn": fullwidth_digits("777588807322")}}, "ИНН"),
+        ({"requester": {"full_name": "А", "inn": arabic_digits("777588807322")}}, "ИНН"),
+        (
+            {"requester": {"full_name": "А", "inn": "777588807322", "snils": fullwidth_digits("112-233-445 95")}},
+            "СНИЛС",
+        ),
+        ({"requester": {"full_name": "А", "inn": "777588807322", "snils": arabic_digits("112-233-445 95")}}, "СНИЛС"),
     ],
 )
 def test_upload_errors_are_named(change, message):
@@ -290,11 +300,13 @@ class _Model(http.server.BaseHTTPRequestHandler):
     """Подставная модель: факт с цитатой из присланного текста и выдуманный факт без цитаты."""
 
     sent: list[str] = []
+    models: list[str] = []
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         text = body["messages"][-1]["content"]
         _Model.sent.append(text)
+        _Model.models.append(body["model"])
         line = next(x for x in text.splitlines() if "руб" in x)
         facts = [
             {"kind": "approval_threshold", "value": 300000, "quote": line, "confidence": 0.9},
@@ -348,6 +360,41 @@ def test_consultant_tab_with_model_goes_through_the_gate(app, model):
     assert (
         client.post("/console/api/consult", json={"case_id": director["case_id"], "use_model": True}).status_code == 200
     )
+
+
+@pytest.mark.parametrize(
+    ("model", "public"),
+    [
+        ("gpt://b1gfolder0secret7/yandexgpt-5.1/latest", "yandexgpt-5.1/latest"),
+        ("GPT://b1gfolder0secret7/yandexgpt-lite/rc", "yandexgpt-lite/rc"),
+        ("ds://b1gfolder0secret7/", "ds"),
+        ("  gpt://b1gfolder0secret7  ", "gpt"),
+        ("https://user:pass@models.example/acme/model-7b", "acme/model-7b"),
+        ("deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-flash"),
+        ("mistralai/mistral-small-3.2-24b-instruct", "mistralai/mistral-small-3.2-24b-instruct"),
+        ("local-model", "local-model"),
+    ],
+)
+def test_public_model_name_drops_the_scheme_and_the_folder(model, public):
+    assert llm.public_model_name(model) == public
+
+
+def test_open_answers_name_the_model_without_the_cloud_folder(app, model, monkeypatch):
+    """Находка A10 Red Team: /health отдавал URI модели с каталогом Yandex Cloud. Теперь наружу — короткое имя,
+    а в запрос к модели уходит полное: оно нужно провайдеру."""
+    folder = "b1gfolder0secret7"
+    monkeypatch.setenv("MANDAT_LLM_MODEL", f"gpt://{folder}/yandexgpt-5.1/latest")
+    client = _client(app)
+    health = client.get("/health")
+    assert health.json()["model"]["model"] == "yandexgpt-5.1/latest"
+    session = client.post("/console/api/session", json={})
+    assert session.json()["model"]["model"] == "yandexgpt-5.1/latest"
+    case_id = _check(client)["case_id"]
+    consult = client.post("/console/api/consult", json={"case_id": case_id, "use_model": True})
+    assert consult.json()["model"]["model"] == "yandexgpt-5.1/latest" and consult.json()["advice"]["accepted"]
+    replies = [health, session, consult, client.get("/console/api/stats"), client.get("/console/api/analytics")]
+    assert all(reply.status_code == 200 and folder not in reply.text for reply in replies)
+    assert _Model.models[-1] == f"gpt://{folder}/yandexgpt-5.1/latest"
 
 
 def test_consultant_reports_model_failure_without_changing_anything(app, monkeypatch):
@@ -472,7 +519,7 @@ def test_slow_model_falls_back_to_report_facts(app, monkeypatch):
     monkeypatch.setenv("MANDAT_LLM_BASE_URL", "http://127.0.0.1:9/v1")
     monkeypatch.setenv("MANDAT_LLM_ALLOWED_HOSTS", "127.0.0.1")
     monkeypatch.setattr(routes, "MODEL_DEADLINE_SECONDS", 0.05)
-    monkeypatch.setattr(routes, "model_advice", lambda case, client, deadline=None: time.sleep(0.5) or {})
+    monkeypatch.setattr(routes, "model_advice", lambda case, client, deadline=None, strike=None: time.sleep(0.5) or {})
     client = _client(app)
     case_id = _check(client)["case_id"]
     reply = client.post("/console/api/consult", json={"case_id": case_id, "use_model": True}).json()

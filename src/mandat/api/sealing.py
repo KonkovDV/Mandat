@@ -219,6 +219,12 @@ class SealedStore:
     def erase(self, case_id: str) -> bool:
         return self.inner.erase(case_id)
 
+    def forget(self, case_id: str) -> bool:
+        return self.inner.forget(case_id)
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        return self.inner.trim(now)
+
     # --- разбор: версия входит в привязку, поэтому прежнее состояние под новым номером не читается ---
     def review_get(self, case_id: str) -> tuple[dict[str, Any], int] | None:
         found = self.inner.review_get(case_id)
@@ -273,6 +279,9 @@ class SealedStore:
         if opened.get("ogrn") != beside:
             raise SealError("ОГРН рядом с шифром заключения изменён")
         return opened
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        return self.inner.conclusion_delete(conclusion_id, expected_version)
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         self.inner.conclusion_tally(conclusion_id, cleared)

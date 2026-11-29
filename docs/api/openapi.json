@@ -101,17 +101,17 @@
           },
           "operation_date": {
             "description": "день операции по Москве",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "title": "Operation Date",
             "type": "string"
           },
           "organization_inn": {
-            "pattern": "^\\d{10}(\\d{2})?$",
+            "pattern": "^[0-9]{10}([0-9]{2})?$",
             "title": "Organization Inn",
             "type": "string"
           },
           "representative_inn": {
-            "pattern": "^\\d{10}(\\d{2})?$",
+            "pattern": "^[0-9]{10}([0-9]{2})?$",
             "title": "Representative Inn",
             "type": "string"
           }
@@ -182,7 +182,7 @@
           },
           "ogrn": {
             "description": "ОГРН юрлица — область заключения",
-            "pattern": "^\\d{13}$",
+            "pattern": "^[0-9]{13}$",
             "title": "Ogrn",
             "type": "string"
           },
@@ -213,7 +213,7 @@
           },
           "valid_until": {
             "description": "последний день действия, не дальше года",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "title": "Valid Until",
             "type": "string"
           }
@@ -311,7 +311,7 @@
           "valid_until": {
             "anyOf": [
               {
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                 "type": "string"
               },
               {

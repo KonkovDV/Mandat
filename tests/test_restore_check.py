@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -32,7 +33,7 @@ HEADERS = {"Authorization": f"Bearer {TOKEN}"}
 
 def _sqlite_backup(src: Path, dst: Path) -> None:
     """Согласованная копия SQLite через backup API: копия файла без -wal могла бы потерять данные."""
-    with sqlite3.connect(src) as source, sqlite3.connect(dst) as target:
+    with contextlib.closing(sqlite3.connect(src)) as source, contextlib.closing(sqlite3.connect(dst)) as target:
         source.backup(target)
 
 

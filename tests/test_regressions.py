@@ -734,6 +734,17 @@ _TEXT_SUFFIXES = {".py", ".md", ".txt", ".json", ".toml", ".yml", ".yaml", ".htm
 
 
 def _repo_files():
+    # Проверяются файлы репозитория: список даёт git, как в build_evidence.py, поэтому виртуальное окружение
+    # с любым именем в корне клона тест не задевает. Без git (архив исходников) — обход дерева с исключениями.
+    try:
+        listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        listed = b""
+    if listed:
+        for name in listed.decode("utf-8").split("\0"):
+            if name and (ROOT / name).is_file():
+                yield ROOT / name
+        return
     for path in ROOT.rglob("*"):
         rel = path.relative_to(ROOT)
         if path.is_file() and not any(p in _SKIP_DIRS or p.endswith((".egg-info", "_cache")) for p in rel.parts):

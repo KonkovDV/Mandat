@@ -26,6 +26,7 @@ from typing import Any
 
 from mandat.audit import merkle
 from mandat.audit.bounded import read_bounded
+from mandat.domain.identifiers import ascii_digits
 
 RangeHash = Callable[[int, int], bytes]
 Prover = Callable[[int, int], list[bytes]]
@@ -163,7 +164,7 @@ def verify_checkpoint(
     if not sep or len(lines) < 3:
         raise ValueError("checkpoint не в формате signed note")
     first, size_text = lines[0], lines[1]
-    if not size_text.isdigit() or (size_text != "0" and size_text.startswith("0")):
+    if not ascii_digits(size_text) or (size_text != "0" and size_text.startswith("0")):
         raise ValueError("размер дерева в checkpoint не десятичное число")
     root = base64.b64decode(lines[2], validate=True)
     if len(root) != 32:

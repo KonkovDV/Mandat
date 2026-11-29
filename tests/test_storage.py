@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import multiprocessing as mp
 
 import pytest
@@ -202,10 +203,28 @@ def test_sqlite_store_adds_the_value_column_to_an_old_seen_table(tmp_path):
     import sqlite3
 
     path = tmp_path / "old.db"
-    with sqlite3.connect(path) as db:
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE seen (key TEXT PRIMARY KEY, until REAL NOT NULL)")
         db.execute("INSERT INTO seen VALUES ('old', 9e12)")
     store = SQLiteStore(path)
     assert store.claim("old", "fp x", 10) == ""
     assert store.claim("new", "fp y", 10) is None
     assert store.claim("new", "fp z", 10) == "fp y"
+
+
+def test_sqlite_store_closes_the_connections_of_every_thread(tmp_path):
+    import gc
+    import threading
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ResourceWarning)
+        store = SQLiteStore(tmp_path / "s.db")
+        worker = threading.Thread(target=store.ping)
+        worker.start()
+        worker.join()
+        store.close()
+        store.ping()  # после close следующий запрос открывает новое соединение
+        del store, worker
+        gc.collect()
+    assert not [w for w in caught if issubclass(w.category, ResourceWarning)]

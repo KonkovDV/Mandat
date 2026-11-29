@@ -244,7 +244,7 @@ def fmt_parsed(ctx: RuleContext) -> list[Finding]:
             [poa.ref("document")],
         )
         for poa in ctx.case.poas
-        if any(q == "signer.position" or re.fullmatch(r"signer\.\d+\.position", q) for q in poa.format_questions)
+        if any(q == "signer.position" or re.fullmatch(r"signer\.[0-9]+\.position", q) for q in poa.format_questions)
     ]
     # Код в МЧД противоречит её содержимому: разбор идёт по содержимому, но какой признак верен, решает сотрудник.
     questions += [

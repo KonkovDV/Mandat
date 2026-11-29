@@ -7,7 +7,9 @@
 
 Цифры только ASCII. ``str.isdigit`` и класс цифр в регулярных выражениях Python пропускают
 арабские, полноширинные и другие цифры Юникода, а ``int`` их честно переводит. Такой ИНН сошёлся бы
-по контрольному числу, но не нашёлся бы ни в одном реестре по строке.
+по контрольному числу, но не нашёлся бы ни в одном реестре по строке. Поэтому проверки входа во всём пакете
+пишут цифры как ``[0-9]`` и зовут ``ascii_digits`` вместо ``isdigit``; ``tests/test_ascii_digits_guard.py``
+не пропустит новый ``\\d`` или ``isdigit`` в проверке.
 
 Генераторы ``make_*`` нужны синтетическому корпусу: они достраивают контрольный разряд.
 """
@@ -28,7 +30,8 @@ def _digits(value: str | None) -> str:
     return re.sub(r"[^0-9]", "", value or "")
 
 
-def _ascii_digits(value: str | None) -> TypeGuard[str]:
+def ascii_digits(value: object) -> TypeGuard[str]:
+    """Непустая строка только из цифр ASCII 0–9: вместо ``str.isdigit``, который пропускает «٣», «３» и «²»."""
     return isinstance(value, str) and _ASCII_DIGITS.fullmatch(value) is not None
 
 
@@ -37,7 +40,7 @@ def _weighted(digits: str, weights: tuple[int, ...]) -> int:
 
 
 def inn_valid(value: str | None) -> bool:
-    if not _ascii_digits(value):
+    if not ascii_digits(value):
         return False
     if len(value) == 10:
         return int(value[9]) == _weighted(value[:9], _INN10)
@@ -47,7 +50,7 @@ def inn_valid(value: str | None) -> bool:
 
 
 def ogrn_valid(value: str | None) -> bool:
-    if not _ascii_digits(value):
+    if not ascii_digits(value):
         return False
     if len(value) == 13:
         return int(value[:12]) % 11 % 10 == int(value[12])
