@@ -316,6 +316,7 @@ const APPX = [
   ["A16", "Трудные вопросы (2/2)"],
   ["A17", "Нормативная база"],
   ["A18", "Дорожная карта"],
+  ["A19", "Экономика поставщика"],
 ];
 const INDEX_SLIDE = MAIN_SLIDES + 1;
 const appxPage = (id) => INDEX_SLIDE + 1 + APPX.findIndex(([a]) => a === id);
@@ -1974,6 +1975,31 @@ const TERMINAL = {
       bullets(s, items, x + 0.24, TOP + 1.08, cw - 0.42, ch - 1.18, { size: 12, psa: 6, color: hl ? C.background1 : C.text1 });
     });
     band(s, L, TOP + ch + GAP, W, BOTTOM - (TOP + ch + GAP), "Финал 11.12.2026: живое демо и протокол пилота, готовый к подписи с владельцем процесса", { icon: "Flag", size: 15, bold: true });
+  }
+  // ---------- A19. Экономика поставщика: сценарии и рычаги NPV из той же модели ----------
+  {
+    const s = slide("Контент", "Приложение", "A19 · ЭКОНОМИКА ПОСТАВЩИКА", "До 2031 года проект для команды — инвестиция; NPV решают команда, цена подписки и число банков",
+      "Финансовая модель в пакете аналитики: листы сценариев и «Чувствительность»; ставка дисконтирования — на листе «Допущения»", { appx: "A19" });
+    const signed = (x) => comma(x, 1).replace("-", "−");
+    const rows = MODEL.calc.map((c, i) => {
+      const k = c.const;
+      return [EFFECT_RAW.names[i], String(k.banks_2031), comma(k.revenue_2031, 1), signed(k.npv_tv), typeof k.irr === "number" ? pct(k.irr, 0) : "не определён"];
+    });
+    const th = 0.42 + rows.length * 0.5;
+    table(s, ["Сценарий", "Банков к 2031", "Выручка 2031, млн ₽", "NPV с остаточной стоимостью, млн ₽", "IRR"], rows,
+      L, TOP, W, [3.0, 2.0, 2.4, 3.1, 1.633], { size: 12, headH: 0.42, rowH: 0.5 });
+    const levers = MODEL.tornado.filter((r) => r.low != null && r.high != null)
+      .sort((a, b) => Math.abs(b.high - b.low) - Math.abs(a.high - a.low)).slice(0, 4)
+      .map((r) => `${r.name}: ${signed(r.low)} при −20 %, ${signed(r.high)} при +20 %`);
+    const late = MODEL.tornado.find((r) => r.id === "vtb_delay");
+    if (late && late.low != null) levers.push(`${late.name}: ${signed(late.low)}`);
+    const bandH = 0.75, y1 = TOP + th + GAP, ch = BOTTOM - bandH - GAP - y1;
+    card(s, L, y1, W, ch);
+    T(s, `NPV базового сценария, млн ₽: сейчас ${signed(MODEL.calc[1].const.npv_tv)}`, L + 0.3, y1 + 0.14, W - 0.6, 0.36, { size: 14, bold: true, color: C.text2, valign: "middle" });
+    const half = Math.ceil(levers.length / 2), cw = (W - 0.6 - GAP) / 2;
+    bullets(s, levers.slice(0, half), L + 0.3, y1 + 0.56, cw, ch - 0.66, { size: 12, psa: 4 });
+    bullets(s, levers.slice(half), L + 0.3 + cw + GAP, y1 + 0.56, cw, ch - 0.66, { size: 12, psa: 4 });
+    band(s, L, BOTTOM - bandH, W, bandH, "Найм — под подписанные договоры, цена — от эффекта, измеренного на пилоте, разговор со вторым банком уровня 1 — сразу после пилота в ВТБ", { icon: "Coins", size: 14 });
   }
   if (pages() !== INDEX_SLIDE + APPX.length) throw new Error(`слайдов ${pages()}, а ожидалось ${INDEX_SLIDE + APPX.length}`);
 

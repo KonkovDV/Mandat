@@ -50,6 +50,8 @@ def registry_values() -> dict[str, list[int]]:
 OUT = HERE / "out"
 XLSX = OUT / "Mandat_financial_model.xlsx"
 VALUES = OUT / "model_values.json"
+# Замена параметров effect_scenarios.json для расчёта чувствительности (sensitivity.py); в сборке пусто.
+EFFECT_OVERRIDES: dict[str, object] = {}
 
 FONT = "Arial"
 NAVY, COBALT, TEXT, MUTED, BG, LINE = "0A2973", "004CBC", "0B1F44", "5E6D8C", "F3F6FB", "DCE4F0"
@@ -118,6 +120,7 @@ def fmt_for(unit: str, values: list[float]) -> str:
 def load() -> tuple[dict, dict]:
     data = json.loads((HERE / "data" / "inputs.json").read_text(encoding="utf-8"))
     effect = json.loads((ROOT / "src" / "mandat" / "data" / "effect_scenarios.json").read_text(encoding="utf-8"))
+    effect.update(EFFECT_OVERRIDES)
     names = effect["names"]
     if names != data["scenarios"]:
         raise SystemExit(f"названия сценариев расходятся: {names} и {data['scenarios']}")
