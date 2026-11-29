@@ -454,6 +454,9 @@
     renderReport(target, reply.data, $("#check"));
     updateCaseSelect(reply.data.cases);
     target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    // Фокус — на вердикт: экранный диктор читает ответ, а Tab ведёт дальше по карточке, а не с начала страницы.
+    const verdictHeading = $(".label-big", target);
+    if (verdictHeading) verdictHeading.focus({ preventScroll: true });
     explainLater(target, reply.data.case_id);
     return true;
   }
@@ -519,7 +522,9 @@
     const card = el("article", "card verdict " + v.cls);
     card.dataset.summary = JSON.stringify({ verdict: d.verdict, verdict_label: d.verdict_label, title: d.title, case_id: d.case_id });
     const body = el("div", "body");
-    body.append(el("p", "case-title", displayTitle(d.title) || "Кейс"), el("h2", "label-big", verdictWord(d.verdict, d.verdict_label)), el("p", "verdict-mean", v.mean));
+    const heading = el("h2", "label-big", verdictWord(d.verdict, d.verdict_label));
+    heading.tabIndex = -1;
+    body.append(el("p", "case-title", displayTitle(d.title) || "Кейс"), heading, el("p", "verdict-mean", v.mean));
     if (d.objection_text) {
       const reason = el("div", "reason");
       const label = el("span", "reason-label", d.objection_label || "Главная причина");
@@ -1297,7 +1302,7 @@
   function analyticsTile(t) {
     const node = el("div", "tile" + (t.hero ? " hero" : ""));
     const verdict = t.verdict && VERDICT[t.verdict];
-    node.append(el("strong", "", t.value), verdict ? tag(verdict.cls, t.label) : el("span", "fine", t.label));
+    node.append(el("strong", "", t.value), verdict ? tag(verdict.cls, soft(t.label)) : el("span", "fine", t.label));
     node.append(keyNode(t.src));
     return node;
   }

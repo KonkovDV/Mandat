@@ -260,7 +260,10 @@ textarea { resize: vertical; line-height: 1.45; }
 .reason-label { font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .reason p { font-weight: 600; }
 .reason .gloss { font-size: 14.5px; color: var(--muted); max-width: 80ch; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: var(--s2) var(--s4); margin: 0; }
+.facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, .9fr); gap: var(--s2) var(--s4); margin: 0; }
+@media (max-width: 900px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 340px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+.label-big:focus { outline: none; }
 .facts div { min-width: 0; }
 .facts dt { font-size: 12.5px; color: var(--faint); font-weight: 600; }
 .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

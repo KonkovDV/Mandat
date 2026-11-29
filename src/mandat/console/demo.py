@@ -35,6 +35,18 @@ class UploadError(ValueError):
     """Загрузка не собирается в манифест: текст ошибки — для сотрудника."""
 
 
+# Поля формы загрузки так, как их видит сотрудник: ошибка называет поле словами формы, а не ключом API.
+FIELD_LABELS = {
+    "egrul": "выписка ЕГРЮЛ",
+    "charter": "устав",
+    "code": "операция",
+    "date": "дата операции",
+    "inn": "ИНН заявителя",
+    "snils": "СНИЛС заявителя",
+    "full_name": "ФИО заявителя",
+}
+
+
 @lru_cache(maxsize=1)
 def _demo() -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
@@ -75,14 +87,15 @@ def operations() -> list[dict[str, str]]:
 
 def _text(body: dict[str, Any], key: str, *, required: bool = True) -> str:
     value = body.get(key)
+    label = FIELD_LABELS.get(key, key)
     if value is None or value == "":
         if required:
-            raise UploadError(f"не заполнено поле {key}")
+            raise UploadError(f"не заполнено поле «{label}»")
         return ""
     if not isinstance(value, str):
-        raise UploadError(f"поле {key} должно быть строкой")
+        raise UploadError(f"поле «{label}» должно быть строкой")
     if len(value) > MAX_DOCUMENT_CHARS:
-        raise UploadError(f"поле {key} длиннее {MAX_DOCUMENT_CHARS // 1024} КБ")
+        raise UploadError(f"поле «{label}» длиннее {MAX_DOCUMENT_CHARS // 1024} КБ")
     return value
 
 
@@ -93,8 +106,9 @@ def upload_manifest(body: dict[str, Any]) -> dict[str, Any]:
         raise UploadError(f"нужно от 1 до {MAX_POAS} файлов МЧД (XML)")
     if any(len(p) > MAX_DOCUMENT_CHARS for p in poas):
         raise UploadError(f"файл МЧД длиннее {MAX_DOCUMENT_CHARS // 1024} КБ")
+    raw_egrul = _text(body, "egrul")
     try:
-        egrul = strict_loads(_text(body, "egrul"))
+        egrul = strict_loads(raw_egrul)
     except (ValueError, UnicodeDecodeError) as exc:
         raise UploadError("выписка ЕГРЮЛ не читается как JSON") from exc
     if not isinstance(egrul, dict):

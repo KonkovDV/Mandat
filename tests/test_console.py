@@ -259,6 +259,9 @@ def test_check_tab_demo_and_upload_with_evidence_and_report(app):
         ({"registry_status": "maybe"}, "реестре"),
         ({"charter": 5}, "строкой"),
         ({"requester": None}, "заявитель"),
+        # Ошибка называет поле словами формы, а не ключом API.
+        ({"requester": {"full_name": "", "inn": "777588807322"}}, "«ФИО заявителя»"),
+        ({"egrul": ""}, "«выписка ЕГРЮЛ»"),
         # Цифры не ASCII: «３» и «٣» отвергает форма загрузки, а не загрузчик кейса после неё.
         ({"operation": {"code": "PAYMENT_SIGN", "date": fullwidth_digits("2026-10-20")}}, "ГГГГ"),
         ({"operation": {"code": "PAYMENT_SIGN", "date": arabic_digits("2026-10-20")}}, "ГГГГ"),
