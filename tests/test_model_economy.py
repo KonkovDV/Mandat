@@ -167,7 +167,11 @@ def test_economy_cache_counts_hits_and_follows_new_limits():
 
 
 def test_counters_are_exact_under_parallel_use():
-    meter = Economy(Settings(breaker_failures=10**9, budget_usd_per_day=1000))
+    meter = Economy(
+        Settings(
+            breaker_failures=10**9, budget_usd_per_day=1000, budget_tokens_per_day=10**9, budget_calls_per_day=10**9
+        )
+    )
 
     def work() -> None:
         for _ in range(200):
@@ -476,6 +480,7 @@ def test_usage_rows_render_each_state():
         "Ответы из кэша": "0",
         "Расход сегодня": "0 $",
         "Осталось на день": "1 $ из 1 $",
+        "Вызовы и токены за день": "0 из 1 000 вызовов, 0 из 1 000 000 токенов",
         "Токены: запрос и ответ": "0 и 0",
         "Предохранитель": "в норме",
     }
@@ -488,6 +493,7 @@ def test_usage_rows_render_each_state():
     assert rows["Вызовы модели"] == "1, неудачных 1" and rows["Ответы из кэша"] == "1"
     assert rows["Расход сегодня"] == "0,0042 $" and rows["Осталось на день"] == "0,9958 $ из 1 $"
     assert rows["Токены: запрос и ответ"] == "12 345 и 678"
+    assert rows["Вызовы и токены за день"] == "1 из 1 000 вызовов, 13 023 из 1 000 000 токенов"
     assert rows["Предохранитель"] == "в норме, неудач подряд: 1 из 2"
     meter.failed("timeout")
     rows = {r["label"]: r["value"] for r in advisor.usage_rows(meter.snapshot())}

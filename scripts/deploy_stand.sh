@@ -242,6 +242,8 @@ elif grep -q '^MANDAT_LLM_API_KEY=' "$ENV_FILE"; then
   fi
   grep -q '^MANDAT_LLM_BUDGET_USD_PER_DAY=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_USD_PER_DAY=$LLM_BUDGET" >> "$ENV_FILE"
 fi
+# Счётчики дня модели (вызовы, токены, расход) — в файле: перезапуск службы не обнуляет бюджет.
+grep -q '^MANDAT_LLM_BUDGET_FILE=' "$ENV_FILE" || echo "MANDAT_LLM_BUDGET_FILE=$STATE/llm-budget.json" >> "$ENV_FILE"
 if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси перед стендом (API Gateway), через запятую
   case "$MANDAT_STAND_ORIGINS" in
     *[!A-Za-z0-9.,:-]*) echo "MANDAT_STAND_ORIGINS: только имена хостов через запятую, без схемы и пробелов" >&2; exit 1 ;;

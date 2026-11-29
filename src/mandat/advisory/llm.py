@@ -12,7 +12,11 @@
 
 Клиент из ``from_env`` ведёт учёт на процесс (``advisory/economy.py``): до вызова — дневной бюджет и
 предохранитель, после — токены и стоимость из ``usage`` ответа; кэш принятых ответов — по ``request_key``.
-Пороги — ``MANDAT_LLM_BREAKER_*``, ``MANDAT_LLM_BUDGET_USD_PER_DAY``, ``MANDAT_LLM_CACHE_*`` (``economy_settings``).
+Пороги — ``MANDAT_LLM_BREAKER_*``, ``MANDAT_LLM_BUDGET_*``, ``MANDAT_LLM_CACHE_*`` (``economy_settings``).
+
+Запрос и ответ ограничены: в модель уходит не больше ``MAX_MODEL_CHARS`` знаков устава после отбора и замены ФИО
+(длиннее — ``ModelInputTooLong``, модель не вызывается, ответ дают правила), а каждый вызов несёт ``max_tokens``:
+``CHARTER_MAX_TOKENS`` для фактов устава и ``EXPLAIN_MAX_TOKENS`` для пояснения.
 """
 
 from __future__ import annotations
@@ -60,6 +64,21 @@ class LlmDisabled(RuntimeError):
     pass
 
 
+# Текст устава для модели после отбора предложений и замены ФИО: длиннее — модель не вызывается, ответ дают правила.
+MAX_MODEL_CHARS = 12_000
+# Потолок ответа модели в токенах: факты устава — JSON до пяти фактов с цитатой, пояснение — две–четыре фразы.
+CHARTER_MAX_TOKENS = 600
+EXPLAIN_MAX_TOKENS = 400
+
+
+class ModelInputTooLong(ValueError):
+    """Текст устава для модели длиннее ``MAX_MODEL_CHARS``: запрос не строится, ответ дают правила."""
+
+    def __init__(self, chars: int) -> None:
+        super().__init__(f"текст устава для модели — {chars} знаков, больше {MAX_MODEL_CHARS}")
+        self.chars = chars
+
+
 # Схема и первый сегмент URI модели — служебные: у Yandex AI Studio это каталог облака
 # (``gpt://<каталог>/yandexgpt-5.1/latest``). В открытые ответы стенда они не попадают.
 _MODEL_URI_HEAD = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/]*/?")
@@ -82,6 +101,13 @@ def public_model_name(model: str) -> str:
 # Доп. поля запроса для шлюза модели (OpenRouter и подобные): что можно задать через MANDAT_LLM_EXTRA.
 # Модель, сообщения и температуру так не подменить; ключи вне списка отбрасываются.
 EXTRA_KEYS = frozenset({"provider", "usage", "reasoning", "response_format", "max_tokens", "transforms"})
+
+
+def _max_tokens(asked: object, cap: int) -> int:
+    """Потолок ответа: значение из ``MANDAT_LLM_EXTRA`` может его только снизить."""
+    if isinstance(asked, int) and not isinstance(asked, bool) and 0 < asked < cap:
+        return asked
+    return cap
 
 
 def extra_fields() -> dict[str, Any]:
@@ -137,6 +163,9 @@ def economy_settings() -> Settings:
         breaker_failures=_env_int("MANDAT_LLM_BREAKER_FAILURES", base.breaker_failures, low=1),
         breaker_seconds=_env_float("MANDAT_LLM_BREAKER_SECONDS", base.breaker_seconds, low=0, strict=True),
         budget_usd_per_day=_env_float("MANDAT_LLM_BUDGET_USD_PER_DAY", base.budget_usd_per_day, low=0),
+        budget_tokens_per_day=_env_int("MANDAT_LLM_BUDGET_TOKENS_PER_DAY", base.budget_tokens_per_day, low=0),
+        budget_calls_per_day=_env_int("MANDAT_LLM_BUDGET_CALLS_PER_DAY", base.budget_calls_per_day, low=0),
+        budget_file=os.environ.get("MANDAT_LLM_BUDGET_FILE", "").strip() or None,
         cache_entries=_env_int("MANDAT_LLM_CACHE_ENTRIES", base.cache_entries, low=0),
         cache_seconds=_env_float("MANDAT_LLM_CACHE_SECONDS", base.cache_seconds, low=0, strict=True),
     )
@@ -242,7 +271,15 @@ class OpenAICompatClient:
 
     def body(self, messages: RedactedMessages) -> dict[str, Any]:
         sealed = _require_redacted(messages)
-        return {**extra_fields(), "model": self.model, "temperature": 0, "seed": 7, "messages": sealed.messages}
+        extra = extra_fields()
+        return {
+            **extra,
+            "model": self.model,
+            "temperature": 0,
+            "seed": 7,
+            "max_tokens": _max_tokens(extra.get("max_tokens"), CHARTER_MAX_TOKENS),
+            "messages": sealed.messages,
+        }
 
     def request_key(self, messages: RedactedMessages) -> str:
         """Ключ кэша ответов: SHA-256 модели и точных сообщений запроса — уже обезличенных."""
@@ -265,9 +302,11 @@ class OpenAICompatClient:
             meter.admit()
         try:
             body = self._post(messages, self.timeout if timeout is None else timeout)
+            text = str(body["choices"][0]["message"]["content"])
             if meter is not None and isinstance(body, dict):
-                meter.charge(Usage.of(body.get("usage")))
-            return str(body["choices"][0]["message"]["content"])
+                sent = sum(len(m.get("content", "")) for m in _require_redacted(messages).messages)
+                meter.charge(Usage.of(body.get("usage"), sent_chars=sent, answer_chars=len(text)))
+            return text
         except Exception as exc:
             if meter is not None:
                 meter.failed(failure_kind(exc))
@@ -295,6 +334,7 @@ def eval_complete(
     *,
     extra: dict[str, Any] | None = None,
     timeout: float = 90.0,
+    max_tokens: int = CHARTER_MAX_TOKENS,
 ) -> dict[str, Any]:
     """Один вызов модели для офлайн-оценки на синтетических данных (``scripts/eval_advisory.py``).
 
@@ -315,7 +355,8 @@ def eval_complete(
     if not (parsed.scheme == "https" or (parsed.scheme == "http" and loopback)) or host not in allowed_hosts():
         raise ValueError("оценка: https (http — только 127.0.0.1, localhost, ::1) и хост из MANDAT_LLM_ALLOWED_HOSTS")
     keys = {k: v for k, v in (extra or {}).items() if k in EXTRA_KEYS}
-    body = {**keys, "model": model, "temperature": 0, "seed": 7, "messages": messages}
+    limit = _max_tokens(keys.get("max_tokens"), max_tokens)
+    body = {**keys, "model": model, "temperature": 0, "seed": 7, "max_tokens": limit, "messages": messages}
     request = urllib.request.Request(  # noqa: S310 — схема и хост проверены выше
         base_url.rstrip("/") + "/chat/completions",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -400,6 +441,8 @@ def charter_messages(text: str, people: Iterable[KnownPerson] = ()) -> list[dict
         raise MixedAlphabet(f"в тексте для модели слов из кириллицы и латиницы вперемешку: {len(mixed)}")
     # Маркеры границ данных в самом тексте убираются: документ не может «закрыть» блок данных.
     safe = masked.replace(DATA_BEGIN, "").replace(DATA_END, "")
+    if len(safe) > MAX_MODEL_CHARS:
+        raise ModelInputTooLong(len(safe))
     return [
         {"role": "system", "content": CHARTER_PROMPT},
         {"role": "user", "content": f"{DATA_BEGIN}\n{safe}\n{DATA_END}"},

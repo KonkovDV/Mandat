@@ -153,6 +153,12 @@ def _redacted(case: Case) -> tuple[Any, str] | dict[str, Any]:
     except llm.MixedAlphabet:
         error = "в уставе есть слова из кириллицы и латиницы вперемешку: такой текст в модель не уходит"
         return {"label": ADVICE_LABEL, "error": error}
+    except llm.ModelInputTooLong as exc:
+        error = (
+            f"строк устава о полномочиях — {exc.chars} знаков, больше {llm.MAX_MODEL_CHARS}: модель не вызывается, "
+            "ответ дают правила"
+        )
+        return {"label": ADVICE_LABEL, "error": error, "too_long": True}
     return messages, messages.messages[-1]["content"]
 
 
@@ -290,11 +296,14 @@ def usage_rows(usage: dict[str, Any]) -> list[dict[str, str]]:
         guard = f"в норме, неудач подряд: {breaker['failures_in_row']} из {breaker['threshold']}"
     else:
         guard = "в норме"
+    day = f"{_int(today['calls'])} из {_int(today['cap_calls'])} вызовов, "
+    day += f"{_int(today['tokens'])} из {_int(today['cap_tokens'])} токенов"
     rows = [
         ("Вызовы модели", calls),
         ("Ответы из кэша", _int(usage["cache_hits"])),
         ("Расход сегодня", _usd(today["cost_usd"])),
         ("Осталось на день", left),
+        ("Вызовы и токены за день", day),
         ("Токены: запрос и ответ", f"{_int(usage['prompt_tokens'])} и {_int(usage['completion_tokens'])}"),
         ("Предохранитель", guard),
     ]
