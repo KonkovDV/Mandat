@@ -190,7 +190,8 @@ def load() -> tuple[dict, dict]:
                 "values": three(effect["lossPerQuarterMln"]),
                 "type": "факт",
                 "source": (
-                    "Банк России: I кв. — 573,3, II кв. — 831,4, III кв. — 695,1 млн ₽ (M-07, M-15, M-52, S03, S04, S37)"
+                    "Банк России: I кв. — 573,3, II кв. — 831,4, III кв. — 695,1 млн ₽ "
+                    "(M-07, M-15, M-52, S03, S04, S37)"
                 ),
                 "check": "—",
             },

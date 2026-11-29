@@ -327,7 +327,8 @@ def main(argv: list[str]) -> int:
         objects(src)
         for name, side in OBJECTS.items():
             out = SITE / f"{name}-{side}.webp"
-            print(f"{out.relative_to(ROOT)}: {_im(str(out), '-format', '%w×%h', 'info:')}, {out.stat().st_size // 1024} КБ")
+            size = _im(str(out), "-format", "%w×%h", "info:")
+            print(f"{out.relative_to(ROOT)}: {size}, {out.stat().st_size // 1024} КБ")
         return 0
     photos(src)
     icons(src)
