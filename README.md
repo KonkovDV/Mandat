@@ -124,20 +124,40 @@
 «Мандат» собирает цепочку полномочий на дату операции: компания, руководитель по ЕГРЮЛ, доверенность в реестре ФНС, передоверие. Цепочку проверяют <!--ev:rule_pack.rules-->39<!--/ev--> правил. У каждого есть норма, тест и подсказка сотруднику, что делать дальше. Ответов четыре:
 
 ```mermaid
-flowchart LR
+flowchart TB
+  accTitle: Как «Мандат» выносит ответ
+  accDescr: МЧД, ЕГРЮЛ и устав сводятся в цепочку полномочий на дату операции. Правила выносят один из четырёх ответов, и каждый ответ попадает в журнал.
   MCHD["МЧД<br/>реестр ФНС"] --> CHAIN
   EGRUL["ЕГРЮЛ<br/>руководитель на дату"] --> CHAIN
-  CHARTER["Устав<br/>ограничения"] --> CHAIN
-  CHAIN["Цепочка полномочий<br/>на дату операции"] --> RULES["Правила<br/>норма и тест у каждого"]
+  CHARTER["Устав<br/>пороги и подписи"] --> CHAIN
+  CHAIN["Цепочка полномочий<br/>на дату операции"] --> RULES["Правила<br/>у каждого норма и тест"]
   RULES --> V{"Ответ"}
   V -->|подтверждено| ATT["Удостоверение<br/>для ДБО"]
-  V -->|опровергнуто| NO["Отказ с нормой"]
-  V -->|на разбор| HUMAN["Юрист: досье и срок"]
-  V -->|недостаточно данных| ASK["Что запросить"]
-  ATT --> LOG["Журнал: HMAC<br/>и дерево Меркла"]
+  V -->|опровергнуто| NO["Отказ<br/>с нормой"]
+  V -->|на разбор| HUMAN["Юрист<br/>досье и срок"]
+  V -->|недостаточно данных| ASK["Чего не хватает<br/>и что запросить"]
+  ATT --> LOG
   NO --> LOG
   HUMAN --> LOG
   ASK --> LOG
+  LOG["Журнал<br/>HMAC и дерево Меркла"]
+
+  classDef src fill:#EEF3FD,stroke:#1C5BD6,stroke-width:1px,color:#0A1A33
+  classDef core fill:#1C5BD6,stroke:#1C5BD6,color:#FFFFFF
+  classDef gate fill:#0A2896,stroke:#5A8FFF,stroke-width:2px,color:#FFFFFF
+  classDef yes fill:#E7F5EC,stroke:#1A7F37,stroke-width:2px,color:#0B3D1B
+  classDef no fill:#FDECEE,stroke:#CC1E34,stroke-width:2px,color:#5C0B14
+  classDef rev fill:#FFF3DC,stroke:#B26B00,stroke-width:2px,color:#4A2C00
+  classDef ask fill:#F1F3F5,stroke:#6B7280,stroke-width:2px,color:#1F2937
+  classDef log fill:#10223D,stroke:#5A8FFF,stroke-width:2px,color:#FFFFFF
+  class MCHD,EGRUL,CHARTER src
+  class CHAIN,RULES core
+  class V gate
+  class ATT yes
+  class NO no
+  class HUMAN rev
+  class ASK ask
+  class LOG log
 ```
 
 | Ответ | Что он значит |
