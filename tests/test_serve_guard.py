@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -249,3 +251,64 @@ def test_gateway_template_answers_cors_only_for_its_own_domain(root):
     assert spec[start + 7] == "paths:" and "*" not in "".join(block)
     stand = (root / "docs" / "STAND.md").read_text(encoding="utf-8")
     assert "<GATEWAY_DOMAIN>" in stand and "Origin: https://evil.example" in stand
+
+
+def _deploy(root) -> str:
+    return (root / "scripts" / "deploy_stand.sh").read_text(encoding="utf-8")
+
+
+def _heredoc(script: str, opener: str, terminator: str) -> str:
+    start = script.index(opener)
+    body = script[script.index("\n", start) + 1 :]
+    return body[: body.index(f"\n{terminator}\n") + 1]
+
+
+def test_stand_unit_has_a_memory_ceiling_and_the_pii_key_is_generated(root):
+    script = _deploy(root)
+    assert (
+        "MEMORY_HIGH=${MANDAT_STAND_MEMORY_HIGH:-800M}" in script
+        and "MEMORY_MAX=${MANDAT_STAND_MEMORY_MAX:-1G}" in script
+    )
+    assert "MemoryHigh=$MEMORY_HIGH" in script and "MemoryMax=$MEMORY_MAX" in script
+    assert "grep -q '^MANDAT_PII_KEY=' \"$ENV_FILE\"" in script and "openssl rand -hex 32" in script
+
+
+def test_stand_nginx_config_is_tested_and_restored_on_failure(root):
+    script = _deploy(root)
+    test = script.index("if ! nginx -t -q; then")
+    assert script.index("nginx_restore", test) < script.index('die "новая настройка nginx', test)
+    limits = _heredoc(script, 'cat > "$LIMITS_CONF" <<NGINX', "NGINX")
+    assert '"~(?s)^(?<net>.{8}).{8}\\$" \\$net;' in limits, "ключ лимитов IPv6 — сеть /64"
+    assert "zone=mandat_medium" in limits and "limit_conn_zone \\$mandat_client" in limits
+    site = _heredoc(script, 'cat > "$SITE" <<NGINX', "NGINX")
+    assert (
+        "client_header_timeout 10s;" in site and "client_body_timeout 10s;" in site and "limit_conn mandat_conn" in site
+    )
+    assert "location ~ ^/console/api/(check|session)\\$" in site and "include $BANNED_DIR/*.conf;" in site
+
+
+def test_stand_never_prints_the_gateway_secret_and_examples_carry_no_keys(root):
+    script = _deploy(root)
+    printed = [line for line in script.splitlines() if "echo" in line and "$GATEWAY_SECRET" in line]
+    assert printed == ['  echo "MANDAT_STAND_GATEWAY_SECRET=$GATEWAY_SECRET" >> "$ENV_FILE"']
+    stand = (root / "docs" / "STAND.md").read_text(encoding="utf-8")
+    for text in (script, stand):
+        assert "MANDAT_STAND_LLM_KEY=<" not in text and "MANDAT_STAND_LLM_KEY=sk-" not in text
+        assert "MANDAT_STAND_GATEWAY_SECRET=<" not in text
+
+
+@pytest.mark.skipif(os.name == "nt", reason="скрипт бана — bash и flock на сервере Linux")
+def test_ban_helper_locks_dedupes_and_bans_ipv6_by_64(root, tmp_path):
+    body = _heredoc(_deploy(root), "cat > /usr/local/sbin/mandat-stand-ban <<SH", "SH")
+    helper = tmp_path / "mandat-stand-ban"
+    helper.write_text(body.replace("$BANNED_DIR", str(tmp_path / "banned")).replace("\\$", "$"), encoding="utf-8")
+    run = lambda *args: subprocess.run(["bash", str(helper), *args], capture_output=True, text=True)  # noqa: E731
+    assert run("start", "console").returncode == 0
+    for ip in ("203.0.113.7", "2001:db8::1", "203.0.113.7"):
+        assert run("ban", "console", ip).returncode == 0
+    banned = tmp_path / "banned" / "console.conf"
+    assert banned.read_text().splitlines() == ["deny 203.0.113.7;", "deny 2001:db8::1/64;"]
+    assert run("unban", "console", "203.0.113.7").returncode == 0
+    assert banned.read_text().splitlines() == ["deny 2001:db8::1/64;"]
+    assert run("ban", "console", "1.2.3.4;evil").returncode == 2 and run("ban", "../x", "1.2.3.4").returncode == 2
+    assert "flock -w 10 9" in body and "--on-active=5" in body

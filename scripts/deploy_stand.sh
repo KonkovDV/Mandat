@@ -3,19 +3,20 @@
 # nginx с HTTPS (Let's Encrypt), HSTS, лимиты частоты, запрет индексации. Консоль сотрудника — /console/.
 # Запуск от root из папки проекта (клон репозитория):
 #   bash scripts/deploy_stand.sh stand.example.ru
-# Модель-советник: ключ передаётся переменной окружения запуска и попадает только в
-# /etc/mandat-stand.env (права 600), в репозиторий и журнал выкладки — никогда. По умолчанию — OpenRouter:
-#   MANDAT_STAND_LLM_KEY=sk-or-... bash scripts/deploy_stand.sh stand.example.ru
+# Модель-советник: ключ читается из файла (права 600) и попадает только в /etc/mandat-stand.env (права 600), в
+# репозиторий, журнал выкладки и историю команд — никогда. По умолчанию — OpenRouter:
+#   MANDAT_STAND_LLM_KEY_FILE=/root/mandat-llm.key bash scripts/deploy_stand.sh stand.example.ru
 # Сервер в России (OpenRouter отвечает ему 403) — YandexGPT Pro 5.1 через Yandex AI Studio, хост берётся из адреса:
-#   MANDAT_STAND_LLM_KEY=<ключ API AI Studio> MANDAT_STAND_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 \
+#   MANDAT_STAND_LLM_KEY_FILE=/root/mandat-llm.key MANDAT_STAND_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 \
 #   MANDAT_STAND_LLM_MODEL='gpt://<каталог>/yandexgpt-5.1/latest' MANDAT_STAND_LLM_EXTRA='{}' \
 #   bash scripts/deploy_stand.sh stand.example.ru
 # MANDAT_STAND_LLM_KEY=off снимает модель. Повторный запуск обновляет код и перезапускает службу; настройки в
 # /etc/mandat-stand.env сохраняются. Откат на предыдущую выкладку: bash scripts/deploy_stand.sh rollback
 # За API Gateway (TLS у шлюза): nginx пускает только запросы с заголовком X-Mandat-Gateway: <секрет>, адрес клиента
-# берёт из X-Forwarded-For. Секрет создаётся и печатается один раз, хранится в /etc/mandat-stand.env:
+# берёт из X-Forwarded-For. Секрет создаётся сам и хранится только в /etc/mandat-stand.env, на экран не выводится:
 #   MANDAT_STAND_BEHIND_GATEWAY=1 MANDAT_STAND_ORIGINS=<домен шлюза> bash scripts/deploy_stand.sh <HOST>
-# Свой секрет — MANDAT_STAND_GATEWAY_SECRET=<32–46 знаков A-Z a-z 0-9 _ ->, снять режим — MANDAT_STAND_GATEWAY_SECRET=off.
+# Свой секрет — файлом MANDAT_STAND_GATEWAY_SECRET_FILE (32–46 знаков A-Z a-z 0-9 _ -), снять режим —
+# MANDAT_STAND_GATEWAY_SECRET=off.
 # Эксплуатация: часовой пояс Москвы, swap на машине меньше 2 ГБ, потолок журнала systemd, сторож здоровья службы,
 # ежедневная копия данных в 03:15 МСК (14 копий), fail2ban для sshd и nginx, автоматические обновления безопасности.
 set -euo pipefail
@@ -33,6 +34,11 @@ SITE=/etc/nginx/sites-available/mandat-stand
 WATCHDOG=/usr/local/sbin/mandat-stand-watchdog
 PORT=${MANDAT_STAND_PORT:-8000}
 LLM_KEY=${MANDAT_STAND_LLM_KEY:-}
+# Ключ модели из файла: в командной строке и истории оболочки его нет.
+if [ -n "${MANDAT_STAND_LLM_KEY_FILE:-}" ]; then LLM_KEY=$(tr -d '[:space:]' < "$MANDAT_STAND_LLM_KEY_FILE"); fi
+# Потолок памяти службы (systemd MemoryHigh и MemoryMax): маленькая машина не уходит в OOM всей системой.
+MEMORY_HIGH=${MANDAT_STAND_MEMORY_HIGH:-800M}
+MEMORY_MAX=${MANDAT_STAND_MEMORY_MAX:-1G}
 LLM_MODEL=${MANDAT_STAND_LLM_MODEL:-mistralai/mistral-small-3.2-24b-instruct}
 LLM_BUDGET=${MANDAT_STAND_LLM_BUDGET:-1}
 # Провайдер модели: адрес OpenAI-совместимого API, разрешённые хосты (по умолчанию — хост из адреса) и доп. поля.
@@ -60,6 +66,9 @@ case "$LLM_BASE_URL" in https://?*) ;; *) die "MANDAT_STAND_LLM_BASE_URL: нуж
 case "$LLM_HOSTS" in ''|*[!A-Za-z0-9.,-]*) die "MANDAT_STAND_LLM_HOSTS: только имена хостов через запятую, без схемы и пробелов" ;; esac
 case ",$LLM_HOSTS," in *",$LLM_HOST,"*) ;; *) die "MANDAT_STAND_LLM_HOSTS не содержит $LLM_HOST — хост из MANDAT_STAND_LLM_BASE_URL" ;; esac
 case "$LLM_EXTRA" in *"'"* | *$'\n'*) die "MANDAT_STAND_LLM_EXTRA: JSON в одну строку, без одинарных кавычек" ;; '{'*'}') ;; *) die "MANDAT_STAND_LLM_EXTRA: нужен JSON-объект, например '{}'" ;; esac
+for limit in "$MEMORY_HIGH" "$MEMORY_MAX"; do
+  [[ "$limit" =~ ^[0-9]+[KMG]$ ]] || die "MANDAT_STAND_MEMORY_HIGH и MANDAT_STAND_MEMORY_MAX: число с K, M или G, например 800M"
+done
 
 python_bin() {
   for candidate in python3.13 python3.12 python3.11 python3; do
@@ -221,6 +230,10 @@ fi
 chown root:root "$ENV_FILE" && chmod 600 "$ENV_FILE"
 # Стенд, выложенный раньше: без этой строки служба видела всех клиентов как 127.0.0.1 и делила их лимиты консоли.
 grep -q '^MANDAT_TRUSTED_PROXIES=' "$ENV_FILE" || echo "MANDAT_TRUSTED_PROXIES=127.0.0.1" >> "$ENV_FILE"
+# Ключ псевдонимизации реквизитов перед моделью: свой у каждого стенда, иначе токены строятся на открытом ключе
+# разработки и ИНН в запросе к модели подбирается перебором. Создаётся один раз и дальше не меняется.
+grep -q '^MANDAT_PII_KEY=' "$ENV_FILE" \
+  || echo "MANDAT_PII_KEY=$(openssl rand -hex 32 2>/dev/null || od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >> "$ENV_FILE"
 if [ -n "$LLM_KEY" ]; then  # строки MANDAT_LLM_* заменяются целиком
   sed -i '/^MANDAT_LLM_/d' "$ENV_FILE"
   if [ "$LLM_KEY" != off ]; then
@@ -253,6 +266,9 @@ if [ -n "${MANDAT_STAND_ORIGINS:-}" ]; then  # адреса HTTPS-прокси �
 fi
 # Режим «за шлюзом»: секрет из запуска, иначе из $ENV_FILE (повторный запуск режим сохраняет), иначе новый.
 GATEWAY_SECRET=${MANDAT_STAND_GATEWAY_SECRET:-}
+if [ -n "${MANDAT_STAND_GATEWAY_SECRET_FILE:-}" ]; then
+  GATEWAY_SECRET=$(tr -d '[:space:]' < "$MANDAT_STAND_GATEWAY_SECRET_FILE")
+fi
 GATEWAY_NEW=0
 if [ "$GATEWAY_SECRET" = off ] || [ "${MANDAT_STAND_BEHIND_GATEWAY:-}" = 0 ]; then
   sed -i '/^MANDAT_STAND_GATEWAY_SECRET=/d' "$ENV_FILE"
@@ -305,6 +321,9 @@ ExecStart=$APP/.venv/bin/mandat serve --host 127.0.0.1 --port $PORT
 Restart=always
 RestartSec=5
 TimeoutStopSec=20
+# Память службы: сверх MemoryHigh ядро её поджимает, на MemoryMax останавливает службу, а не всю машину.
+MemoryHigh=$MEMORY_HIGH
+MemoryMax=$MEMORY_MAX
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
@@ -406,20 +425,42 @@ systemctl enable -q --now mandat-stand-watchdog.timer mandat-stand-backup.timer
 
 log "nginx и HTTPS для $DOMAIN"
 # Тяжёлые действия (модель, прогон, шлюз): за API Gateway жюри приходит через общий NAT чаще, чем напрямую.
-HEAVY_RATE=30r/m
-if [ -n "$GATEWAY_SECRET" ]; then HEAVY_RATE=120r/m; fi
-cat > /etc/nginx/conf.d/mandat-stand-limits.conf <<NGINX
-# Лимиты частоты по адресу клиента (за шлюзом — по адресу из X-Forwarded-For): API, действия консоли и тяжёлые
-# действия. Значения задаёт scripts/deploy_stand.sh, правка руками пропадёт при следующей выкладке.
-limit_req_zone \$binary_remote_addr zone=mandat_api:10m rate=10r/s;
-limit_req_zone \$binary_remote_addr zone=mandat_heavy:10m rate=$HEAVY_RATE;
-# Файлы страницы: при первом открытии их два десятка, а жюри часто сидит за одним NAT.
-limit_req_zone \$binary_remote_addr zone=mandat_static:10m rate=30r/s;
-limit_req_status 429;
-server_tokens off;
-NGINX
+HEAVY_RATE=30r/m MEDIUM_RATE=60r/m
+if [ -n "$GATEWAY_SECRET" ]; then HEAVY_RATE=120r/m MEDIUM_RATE=240r/m; fi
+LIMITS_CONF=/etc/nginx/conf.d/mandat-stand-limits.conf
 GATEWAY_CONF=/etc/nginx/conf.d/mandat-stand-gateway.conf
 BANNED_DIR=/etc/nginx/mandat-stand-banned.d
+# Прежняя настройка nginx стенда: если новая не пройдёт nginx -t, вернётся она, и nginx останется рабочим.
+NGINX_SAVED=$(mktemp -d)
+for conf in "$LIMITS_CONF" "$GATEWAY_CONF" "$SITE"; do
+  if [ -f "$conf" ]; then cp -p "$conf" "$NGINX_SAVED/"; fi
+done
+nginx_restore() {
+  local conf
+  for conf in "$LIMITS_CONF" "$GATEWAY_CONF" "$SITE"; do
+    if [ -f "$NGINX_SAVED/$(basename "$conf")" ]; then cp -p "$NGINX_SAVED/$(basename "$conf")" "$conf"; else rm -f "$conf"; fi
+  done
+}
+mkdir -p "$BANNED_DIR"
+cat > "$LIMITS_CONF" <<NGINX
+# Лимиты по адресу клиента (за шлюзом — по адресу из X-Forwarded-For): API, действия консоли, новая сессия и проверка
+# кейса, тяжёлые действия, файлы страницы, одновременные соединения. Значения задаёт scripts/deploy_stand.sh, правка
+# руками пропадёт при следующей выкладке. Ключ IPv6 — сеть /64 (первые 8 байт адреса): адрес внутри своей /64
+# абонент меняет на каждый запрос, и лимит по полному адресу он бы обходил.
+map \$binary_remote_addr \$mandat_client {
+    "~(?s)^(?<net>.{8}).{8}\$" \$net;
+    default \$binary_remote_addr;
+}
+limit_req_zone \$mandat_client zone=mandat_api:10m rate=10r/s;
+limit_req_zone \$mandat_client zone=mandat_medium:10m rate=$MEDIUM_RATE;
+limit_req_zone \$mandat_client zone=mandat_heavy:10m rate=$HEAVY_RATE;
+# Файлы страницы: при первом открытии их два десятка, а жюри часто сидит за одним NAT.
+limit_req_zone \$mandat_client zone=mandat_static:10m rate=30r/s;
+limit_conn_zone \$mandat_client zone=mandat_conn:10m;
+limit_req_status 429;
+limit_conn_status 429;
+server_tokens off;
+NGINX
 GATEWAY_SERVER=""
 if [ -n "$GATEWAY_SECRET" ]; then
   mkdir -p "$BANNED_DIR"
@@ -462,8 +503,6 @@ NGINX
     real_ip_recursive off;
     access_log /var/log/nginx/access.log mandat_gateway if=\$mandat_gateway;
     access_log /var/log/nginx/mandat-stand-refused.log mandat_refused if=\$mandat_refused;
-    # Бан fail2ban за шлюзом — запрет адреса клиента в самом nginx (iptables видит только адреса шлюза).
-    include $BANNED_DIR/*.conf;
     # Секрет дальше nginx не идёт.
     proxy_set_header X-Mandat-Gateway \"\";"
 else
@@ -490,6 +529,13 @@ server {
     listen [::]:80;
     server_name $DOMAIN;
     client_max_body_size 1m;
+    # Медленный клиент не держит соединение: заголовок и тело — каждое за 10 с, соединений с адреса — до 30.
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    limit_conn mandat_conn 30;
+    # Бан fail2ban — запрет адреса клиента в самом nginx: за шлюзом iptables видит только адреса шлюза, а IPv6
+    # запрещается сетью /64 сразу (scripts/deploy_stand.sh, mandat-stand-ban).
+    include $BANNED_DIR/*.conf;
     proxy_hide_header Strict-Transport-Security;
     proxy_hide_header X-Robots-Tag;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -514,6 +560,10 @@ server {
         limit_req zone=mandat_heavy burst=20 nodelay;
         proxy_pass http://127.0.0.1:$PORT;
     }
+    location ~ ^/console/api/(check|session)\$ {
+        limit_req zone=mandat_medium burst=20 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+    }
     location /console/static/ {
         limit_req zone=mandat_static burst=200 nodelay;
         proxy_pass http://127.0.0.1:$PORT;
@@ -534,7 +584,13 @@ if [ -n "$REJECT_TLS" ] && ! nginx -t -q 2>/dev/null; then
   # Старый nginx без ssl_reject_handshake: чужие имена отсекаются только по HTTP.
   sed -i '/listen 443 ssl default_server;/d;/ssl_reject_handshake on;/d' "$SITE"
 fi
-nginx -t -q && systemctl reload nginx
+if ! nginx -t -q; then
+  nginx_restore
+  nginx -t -q && systemctl reload nginx
+  die "новая настройка nginx не прошла nginx -t: прежняя восстановлена, nginx работает на ней"
+fi
+systemctl reload nginx
+rm -rf "$NGINX_SAVED"
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; fi
 CONTACT=(--register-unsafely-without-email)
 [ -n "$EMAIL" ] && CONTACT=(-m "$EMAIL")
@@ -561,30 +617,53 @@ ignoreregex =
 datepattern = ^[^\[]*\[({DATE})
               {^LN-BEG}
 F2B
-  F2B_ACTION_REQ="" F2B_ACTION_AUTH=""
-  if [ -n "$GATEWAY_SECRET" ]; then
-    # Своё действие бана: список deny в $BANNED_DIR, у каждой тюрьмы свой файл.
-    cat > /etc/fail2ban/action.d/mandat-stand-nginx.conf <<F2B
-# Бан за API Gateway: соединения приходят с адресов шлюза, запрет в iptables клиента не остановит, а шлюз забанил
-# бы целиком. Адрес клиента (последний в X-Forwarded-For) запрещает сам nginx — строкой deny и reload.
+  # Бан тюрем nginx — строкой deny в самом nginx, напрямую и за шлюзом: за шлюзом соединения приходят с адресов
+  # шлюза, и iptables клиента не остановит. Файл тюрьмы правится под flock, nginx перезагружается пачкой — не чаще
+  # раза в 5 секунд, а не на каждый бан. IPv6 запрещается сетью /64.
+  cat > /usr/local/sbin/mandat-stand-ban <<SH
+#!/usr/bin/env bash
+# Бан fail2ban стенда «Мандата» в nginx: mandat-stand-ban start|stop|ban|unban <тюрьма> [адрес].
+set -eu
+dir=$BANNED_DIR
+cmd=\${1:-} list=\${2:-mandat} ip=\${3:-}
+case "\$list" in ''|*[!a-z0-9-]*) echo "тюрьма: строчные буквы, цифры и дефис" >&2; exit 2 ;; esac
+case "\$cmd" in
+  ban|unban)
+    case "\$ip" in ''|*[!0-9A-Fa-f:.]*) echo "адрес: IPv4 или IPv6" >&2; exit 2 ;; esac
+    case "\$ip" in *:*) ip="\$ip/64" ;; esac ;;
+  start|stop) ;;
+  *) echo "команда: start, stop, ban или unban" >&2; exit 2 ;;
+esac
+file="\$dir/\$list.conf"
+mkdir -p "\$dir"
+exec 9>"\$dir/.lock"
+flock -w 10 9
+case "\$cmd" in
+  start) touch "\$file" ;;
+  stop) rm -f "\$file" ;;
+  ban) grep -qxF "deny \$ip;" "\$file" 2>/dev/null || echo "deny \$ip;" >> "\$file" ;;
+  unban) { grep -vxF "deny \$ip;" "\$file" 2>/dev/null || true; } > "\$file.tmp" && mv "\$file.tmp" "\$file" ;;
+esac
+flock -u 9
+# Перезагрузка пачкой: один таймер на 5 с на все баны; пока он ждёт, следующий бан к нему только присоединяется.
+systemd-run --quiet --unit=mandat-stand-nginx-reload --on-active=5 /bin/systemctl reload nginx 2>/dev/null || true
+SH
+  chmod 755 /usr/local/sbin/mandat-stand-ban
+  cat > /etc/fail2ban/action.d/mandat-stand-nginx.conf <<'F2B'
+# Бан стенда «Мандата» в nginx: строка deny в /etc/nginx/mandat-stand-banned.d/<list>.conf (mandat-stand-ban).
 [Definition]
-actionstart = mkdir -p $BANNED_DIR
-              touch $BANNED_DIR/<list>.conf
-actionstop = rm -f $BANNED_DIR/<list>.conf
-             systemctl reload nginx
+actionstart = /usr/local/sbin/mandat-stand-ban start <list>
+actionstop = /usr/local/sbin/mandat-stand-ban stop <list>
 actioncheck =
-actionban = grep -qxF 'deny <ip>;' $BANNED_DIR/<list>.conf || echo 'deny <ip>;' >> $BANNED_DIR/<list>.conf
-            systemctl reload nginx
-actionunban = grep -vxF 'deny <ip>;' $BANNED_DIR/<list>.conf > $BANNED_DIR/<list>.tmp || true
-              mv $BANNED_DIR/<list>.tmp $BANNED_DIR/<list>.conf
-              systemctl reload nginx
+actionban = /usr/local/sbin/mandat-stand-ban ban <list> <ip>
+actionunban = /usr/local/sbin/mandat-stand-ban unban <list> <ip>
 
 [Init]
 list = mandat
 F2B
-    F2B_ACTION_REQ="action = mandat-stand-nginx[list=limit-req]"
-    F2B_ACTION_AUTH="action = mandat-stand-nginx[list=auth]"
-  fi
+  F2B_ACTION_REQ="action = mandat-stand-nginx[list=limit-req]"
+  F2B_ACTION_AUTH="action = mandat-stand-nginx[list=auth]"
+  F2B_ACTION_CONSOLE="action = mandat-stand-nginx[list=console]"
   cat > /etc/fail2ban/jail.d/mandat-stand.conf <<JAIL
 # Стенд «Мандата». Свои адреса и NAT жюри — в MANDAT_STAND_FAIL2BAN_IGNORE при запуске выкладки.
 [DEFAULT]
@@ -597,8 +676,8 @@ maxretry = 5
 findtime = 10m
 bantime = 1h
 
-# Сотни отказов limit_req в минуту на API и действиях консоли — скрипт, а не человек. Зона тяжёлых действий
-# (модель, прогон) и файлы страницы сюда не входят: в их лимит упираются люди за одним NAT.
+# Сотни отказов limit_req в минуту на API и действиях консоли — скрипт, а не человек. Сессии, проверки и тяжёлые
+# действия считает своя тюрьма с порогом выше, файлы страницы — никто: в их лимит упираются люди за одним NAT.
 [nginx-limit-req]
 enabled = true
 backend = auto
@@ -620,6 +699,19 @@ findtime = 10m
 maxretry = 20
 bantime = 1h
 $F2B_ACTION_AUTH
+
+# Консоль: новые сессии и проверки (средняя зона) и тяжёлые действия. Порог выше, чем у API: в эти лимиты
+# упираются и люди за одним NAT, а скрипт даёт сотни отказов в минуту.
+[mandat-stand-console]
+enabled = true
+backend = auto
+filter = nginx-limit-req[ngx_limit_req_zones="mandat_medium|mandat_heavy"]
+port = http,https
+logpath = /var/log/nginx/error.log
+findtime = 1m
+maxretry = 120
+bantime = 10m
+$F2B_ACTION_CONSOLE
 JAIL
   if fail2ban-client -t >/dev/null 2>&1; then
     systemctl enable -q fail2ban
@@ -655,8 +747,8 @@ if [ -n "$GATEWAY_SECRET" ]; then
   echo
   echo "За шлюзом: без заголовка X-Mandat-Gateway nginx отвечает 403, отказы — /var/log/nginx/mandat-stand-refused.log"
   if [ "$GATEWAY_NEW" = 1 ]; then
-    # Единственный раз, когда секрет печатается; дальше он только в $ENV_FILE (права 600).
-    echo "Секрет шлюза: $GATEWAY_SECRET"
+    echo "Секрет шлюза создан и записан в $ENV_FILE (права 600); на экран он не выводится."
   fi
   echo "В спецификации API Gateway, в headers каждой интеграции: X-Mandat-Gateway: <секрет из $ENV_FILE>"
+  echo "Прочитать секрет на машине: grep ^MANDAT_STAND_GATEWAY_SECRET= $ENV_FILE"
 fi
