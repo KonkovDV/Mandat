@@ -91,7 +91,9 @@ def test_poa_kind_2_without_a_parent_or_an_irrevocable_block_goes_to_review():
 def test_poa_kind_2_with_an_irrevocable_block_is_not_a_contradiction():
     m = _with(_case14(), r'ВидДовер="1"', 'ВидДовер="2"')
     doc = _poa(m)
-    doc["content"], n = re.subn(r"(<СвДов [^>]*?)\s*/>", r'\1><Безотзыв ПрПерБезДов="1" /></СвДов>', doc["content"], count=1)
+    doc["content"], n = re.subn(
+        r"(<СвДов [^>]*?)\s*/>", r'\1><Безотзыв ПрПерБезДов="1" /></СвДов>', doc["content"], count=1
+    )
     assert n == 1
     assert parse_emchd(doc["content"], doc_id="poa").code_conflicts == ()
 
