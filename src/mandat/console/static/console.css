@@ -129,7 +129,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-alt);
   .nav button { background: var(--bg-alt); border: 1px solid var(--line); border-radius: 999px; font-size: 14px; padding: 8px 14px; }
   .nav button[aria-selected="true"] { border-color: var(--accent); }
 }
-@media (max-width: 1320px) and (min-width: 1181px) { .brand-sub { display: none; } }
+@media (min-width: 1181px) { .brand-sub { display: none; } }
 @media (max-width: 560px) {
   .brand-sub { display: none; }
   .bar { gap: var(--s2); }
@@ -224,7 +224,7 @@ textarea { resize: vertical; line-height: 1.45; }
 
 /* Демо-кейсы */
 .cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--s3); }
-.case-btn { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: var(--s2); min-height: 124px; padding: var(--s4); border: 1px solid var(--line); border-radius: 16px; background: var(--card); cursor: pointer; text-align: left; color: var(--ink); transition: border-color .2s, transform .2s var(--ease), box-shadow .2s var(--ease); }
+.case-btn { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 6px; min-height: 124px; padding: var(--s4); border: 1px solid var(--line); border-radius: 16px; background: var(--card); cursor: pointer; text-align: left; color: var(--ink); transition: border-color .2s, transform .2s var(--ease), box-shadow .2s var(--ease); }
 .case-btn:hover { border-color: var(--accent); box-shadow: var(--shadow); }
 @media (hover: hover) { .case-btn:hover { transform: translateY(-2px); } }
 .case-btn[aria-busy="true"] { opacity: .65; cursor: progress; }
@@ -232,8 +232,9 @@ textarea { resize: vertical; line-height: 1.45; }
 .case-btn[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .case-btn .t { font-weight: 600; font-size: 15px; line-height: 1.35; }
 .case-btn .d { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
-.case-btn .n { font: 600 12px/1.2 var(--mono); color: var(--faint); }
-.case-btn .foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.case-btn .n { font-size: 12.5px; font-weight: 600; line-height: 1.2; letter-spacing: 0.02em; color: var(--faint); font-variant-numeric: tabular-nums; }
+.case-btn .foot-row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-top: 4px; }
+@media (max-width: 560px) { .case-btn { min-height: 0; padding: var(--s3) var(--s4); } .skeleton { min-height: 88px; } }
 .skeleton { min-height: 124px; border-radius: 16px; background: linear-gradient(90deg, var(--bg-alt), color-mix(in srgb, var(--bg-alt) 40%, var(--line)), var(--bg-alt)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 
 /* Вердикт и Анна рядом с последним результатом */
@@ -258,7 +259,8 @@ textarea { resize: vertical; line-height: 1.45; }
 .reason { display: grid; gap: 4px; padding: var(--s3) var(--s4); border-radius: var(--radius-s); background: var(--bg-alt); border: 1px solid var(--line); }
 .reason-label { font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .reason p { font-weight: 600; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--s2) var(--s4); margin: 0; }
+.reason .gloss { font-size: 14.5px; color: var(--muted); max-width: 80ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: var(--s2) var(--s4); margin: 0; }
 .facts div { min-width: 0; }
 .facts dt { font-size: 12.5px; color: var(--faint); font-weight: 600; }
 .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -364,7 +366,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cases-check { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px var(--s4); }
 .cases-check label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; min-height: 36px; cursor: pointer; }
 .cases-check input { margin-top: 3px; flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
-.cases-check .n { font: 600 12px/1.6 var(--mono); color: var(--faint); }
+.cases-check .n { font-size: 12.5px; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
 .gate { display: grid; gap: var(--s3); margin-top: var(--s3); }
 
 /* Аналитика: карточки с источником у каждого числа */

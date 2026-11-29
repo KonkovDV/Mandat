@@ -85,6 +85,10 @@
     large_deal_approval: "одобрение крупной сделки",
     unparsed_restriction: "ограничение без порога",
   };
+  // Пояснение простыми словами к возражениям, текст которых написан для юриста, а не для жюри и операциониста.
+  const GLOSS = {
+    "R-CHR-002": "Устав приложен, но правила не нашли в нём знакомых ограничений — и не берутся утверждать, что их нет. Решение за юристом. В строгом профиле прочитанный юристом устав закрывает заключение из реестра (вкладка «Юрист»).",
+  };
   // Первая строка демо-кейсов: по кейсу на каждый из четырёх ответов.
   const FEATURED = ["14_old_director_charter_cleared", "07_revoked", "09_charter_limit", "08_registry_unavailable"];
   // Короткие названия для карточек, где полное название — описание теста; полное остаётся в подсказке.
@@ -216,10 +220,21 @@
       data = { detail: "сервер ответил не в формате JSON" };
     }
     if (response.status === 401 && !retried && path !== "/console/api/session") {
+      const had = !!state.session;
       await openSession();
+      if (had) sessionReplaced();
       return call(method, path, body, true);
     }
     return { ok: response.ok, status: response.status, data };
+  }
+  // Сессия закончилась (срок или вытеснение): сервер уже стёр её кейсы, страница убирает их следы и говорит об этом.
+  function sessionReplaced() {
+    ["#check-result", "#check-history", "#consult-result", "#review-queue", "#review-done", "#registry-result", "#dbo-credential", "#dbo-log"].forEach((sel) => clear($(sel)));
+    state.decided = [];
+    scenarioButtons([]);
+    $("#dbo-hint").textContent = "Сначала выпустите удостоверение — кнопки ниже станут доступны.";
+    $$(".case-btn[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
+    notice("Прежняя сессия закончилась, открыта новая. Кейсы прежней сессии стёрты со стенда — проверьте кейс заново.");
   }
   function problemText(reply) {
     const detail = reply.data && reply.data.detail;
@@ -347,6 +362,8 @@
   const TABS = ["check", "consult", "review", "dbo", "eval", "analytics"];
   function selectTab(name, focus) {
     if (!TABS.includes(name)) name = "check";
+    // Новая вкладка открывается с начала, а не с места прокрутки прежней.
+    if ($("#" + name).hidden && state.started) window.scrollTo(0, 0);
     TABS.forEach((tab) => {
       const button = $("#tab-" + tab);
       const on = tab === name;
@@ -390,8 +407,8 @@
     const v = VERDICT[c.expected] || VERDICT.insufficient_data;
     button.title = c.title + ". Нажмите, чтобы проверить.";
     const foot = el("span", "foot-row");
-    foot.append(tag(v.cls, "ожидаем: " + verdictWord(c.expected, c.expected_label).toLowerCase()), el("span", "n", caseNo(c.name)));
-    button.append(el("span", "t", shortTitle(c)), el("span"), foot);
+    foot.append(tag(v.cls, "ожидаем: " + verdictWord(c.expected, c.expected_label).toLowerCase()));
+    button.append(el("span", "n", "Кейс " + caseNo(c.name)), el("span", "t", shortTitle(c)), foot);
     button.addEventListener("click", () => runCheck({ demo: c.name }, button));
     return button;
   }
@@ -507,6 +524,7 @@
       const reason = el("div", "reason");
       const label = el("span", "reason-label", d.objection_label || "Главная причина");
       reason.append(label, el("p", "", d.objection_text));
+      if (GLOSS[d.objection_rule]) reason.append(el("span", "gloss", GLOSS[d.objection_rule]));
       if (d.objection_rule) reason.append(el("span", "fine", "Правило " + d.objection_rule));
       body.append(reason);
     }
@@ -979,10 +997,10 @@
     }
     const c = reply.data.client;
     const terms = reply.data.rollover;
-    $("#registry-client").textContent = "Клиент: " + c.name + ", ОГРН " + c.ogrn + ". Заключение привязано к редакции устава — отпечатку sha256 " + c.charter_sha256.slice(0, 12) +
-      "…: пока устав тот же, строгий профиль применяет заключение ко всем платежам клиента." +
-      (terms ? " Реестр стенда общий для всех посетителей: запись посетителя хранится " + hours(terms.ttl_hours) + ", а при " +
-        terms.cap + " записях новый черновик вытесняет самый старый черновик вашей же сессии — чужие записи остаются на месте." : "");
+    $("#registry-client").textContent = "Клиент " + c.name + ", ОГРН " + c.ogrn + ". Заключение привязано к редакции устава (отпечаток sha256 " + c.charter_sha256.slice(0, 12) +
+      "…): пока устав тот же, строгий профиль применяет его ко всем платежам клиента.";
+    $("#registry-terms").textContent = terms ? "Реестр стенда общий для всех посетителей, но каждая сессия видит только свои записи и записи банка. Запись посетителя хранится " + hours(terms.ttl_hours) + "; при " +
+      terms.cap + " записях новый черновик вытесняет самый старый черновик вашей же сессии — чужие записи остаются на месте." : "";
     if (!reply.data.items.length) target.append(emptyState("Заключений пока нет", "Запишите черновик: вывод по уставу и основание. Утвердит его юрист вашей сессии."));
     reply.data.items.forEach((item) => target.append(conclusionCard(item)));
   }
@@ -990,10 +1008,11 @@
     const card = el("article", "card queue-item");
     const head = el("div", "chips");
     head.append(tag(CONCLUSION_STATE[item.status] || "gap", item.status_label), tag("info", item.outcome_label));
-    head.append(el("span", "fine", "№ " + item.id + " · версия " + item.version + (item.mine ? " · ваша сессия" : " · другой посетитель")));
+    const owner = item.mine ? "ваша сессия" : item.visitor ? "другой посетитель" : "запись банка";
+    head.append(el("span", "fine", "№ " + item.id + " · версия " + item.version + " · " + owner));
     card.append(head, el("p", "msg", item.basis || "основание не записано"));
     const stage = { draft: ", ждёт утверждения юристом", approved: ", утвердил юрист", revoked: ", отозвано юристом" }[item.status] || "";
-    const who = "Автор — " + (item.mine ? "оператор вашей сессии" : "другой посетитель") + stage + ". Действует до " + day(item.valid_until) + ".";
+    const who = "Автор — " + (item.mine ? "оператор вашей сессии" : item.visitor ? "другой посетитель" : "сотрудник банка") + stage + ". Действует до " + day(item.valid_until) + ".";
     card.append(el("p", "fine", who + " Применено к кейсам: " + item.applications.applied + ", из них закрыло устав: " + item.applications.cleared + "."));
     const actions = el("div", "actions");
     const add = (action, label, reason, primary) => {
@@ -1315,6 +1334,7 @@
   // --- старт ----------------------------------------------------------------------------------------------------
   async function start() {
     selectTab(location.hash.slice(1) || "check");
+    state.started = true;
     await openSession();
     if (location.hash === "#review") { loadQueue(); loadRegistry(); }
     const reply = await call("GET", "/console/api/cases");
