@@ -50,8 +50,10 @@ def registry_values() -> dict[str, list[int]]:
 OUT = HERE / "out"
 XLSX = OUT / "Mandat_financial_model.xlsx"
 VALUES = OUT / "model_values.json"
-# Замена параметров effect_scenarios.json для расчёта чувствительности (sensitivity.py); в сборке пусто.
+# Замена параметров для расчёта чувствительности (sensitivity.py): effect_scenarios.json и допущения inputs.json
+# по id; в обычной сборке обе пусты.
 EFFECT_OVERRIDES: dict[str, object] = {}
+INPUT_OVERRIDES: dict[str, object] = {}
 
 FONT = "Arial"
 NAVY, COBALT, TEXT, MUTED, BG, LINE = "0A2973", "004CBC", "0B1F44", "5E6D8C", "F3F6FB", "DCE4F0"
@@ -119,6 +121,11 @@ def fmt_for(unit: str, values: list[float]) -> str:
 
 def load() -> tuple[dict, dict]:
     data = json.loads((HERE / "data" / "inputs.json").read_text(encoding="utf-8"))
+    if INPUT_OVERRIDES:
+        items = [*(i for s in data["sections"] for i in s["items"]), *data["plan"]["deals"], *data["plan"]["roles"]]
+        for item in items:
+            if item.get("id") in INPUT_OVERRIDES:
+                item["values"] = INPUT_OVERRIDES[item["id"]]
     effect = json.loads((ROOT / "src" / "mandat" / "data" / "effect_scenarios.json").read_text(encoding="utf-8"))
     effect.update(EFFECT_OVERRIDES)
     names = effect["names"]

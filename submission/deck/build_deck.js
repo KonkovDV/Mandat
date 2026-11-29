@@ -171,6 +171,8 @@ const AVG_Q3 = `≈${comma(CBR.q3.avgMln, 2)} млн ₽`;
 // если её ставки или ущерб расходятся с колодой, модель устарела, и сборка останавливается.
 const MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, "submission", "analytics", "out", "model_values.json"), "utf8"));
 const BANK = MODEL.bank;
+const SENS_PATH = path.join(ROOT, "submission", "analytics", "out", "sensitivity.json");
+const SENS = fs.existsSync(SENS_PATH) ? JSON.parse(fs.readFileSync(SENS_PATH, "utf8")) : null;
 if (BANK.prevented_round.some((v, i) => v !== LOSS[i]) || BANK.fte_round.some((v, i) => v !== FTE[i])) {
   throw new Error(`модель устарела: ущерб ${BANK.prevented_round}, ставки ${BANK.fte_round}; в колоде ${LOSS} и ${FTE}. Пересоберите submission/analytics/build_model.py`);
 }
@@ -1999,7 +2001,9 @@ const TERMINAL = {
     const half = Math.ceil(levers.length / 2), cw = (W - 0.6 - GAP) / 2;
     bullets(s, levers.slice(0, half), L + 0.3, y1 + 0.56, cw, ch - 0.66, { size: 12, psa: 4 });
     bullets(s, levers.slice(half), L + 0.3 + cw + GAP, y1 + 0.56, cw, ch - 0.66, { size: 12, psa: 4 });
-    band(s, L, BOTTOM - bandH, W, bandH, "Найм — под подписанные договоры, цена — от эффекта, измеренного на пилоте, разговор со вторым банком уровня 1 — сразу после пилота в ВТБ", { icon: "Coins", size: 14 });
+    const even = SENS && SENS.vendor.find((r) => r.npv_tv >= 0);
+    const evenText = even ? `Безубыточность — ВТБ и ещё ${even.banks_t1_other} ${plural(even.banks_t1_other, "банк", "банка", "банков")} уровня 1 к 2031 году (${even.when}): NPV ${signed(even.npv_tv)} млн ₽. ` : "";
+    band(s, L, BOTTOM - bandH, W, bandH, `${evenText}Найм — под подписанные договоры; ядро открыто под MIT, и банк не зависит от судьбы поставщика`, { icon: "Coins", size: 13 });
   }
   if (pages() !== INDEX_SLIDE + APPX.length) throw new Error(`слайдов ${pages()}, а ожидалось ${INDEX_SLIDE + APPX.length}`);
 
