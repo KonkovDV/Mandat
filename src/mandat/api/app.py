@@ -495,7 +495,8 @@ CREATE_CLAIM_SECONDS = 30.0
 IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9._~-]{1,128}")
 
 
-COMMIT = re.compile(r"[0-9a-f]{7,40}")
+# Коммит сборки; ``-dirty`` — стенд выложен из клона с незакоммиченными правками (scripts/deploy_stand.sh).
+COMMIT = re.compile(r"[0-9a-f]{7,40}(?:-dirty)?")
 
 
 def build_stamp() -> str | None:
@@ -507,7 +508,7 @@ def build_stamp() -> str | None:
     if not raw:
         with contextlib.suppress(OSError, UnicodeDecodeError):
             raw = Path("BUILD").read_text(encoding="utf-8").strip()
-    raw = raw[:40].lower()
+    raw = raw[:46].lower()
     return raw if COMMIT.fullmatch(raw) else None
 
 

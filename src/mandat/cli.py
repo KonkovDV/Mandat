@@ -744,6 +744,15 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def cmd_backup_verify(args: argparse.Namespace) -> int:
+    """Проверка восстановления копии (services/backup.verify_copy): код 0 — из копии можно восстановиться."""
+    from mandat.services.backup import verify_copy
+
+    problems = verify_copy(Path(args.copy))
+    print(json.dumps({"ok": not problems, "backup": args.copy, "problems": problems}, ensure_ascii=False, indent=2))
+    return 0 if not problems else 1
+
+
 def cmd_incident_report(args: argparse.Namespace) -> int:
     """Сроки 24 и 72 часа от выявления и факты из журнала для расследования (services/incident)."""
     from mandat.services.incident import incident_report, parse_moment
@@ -962,6 +971,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--exclude", action="append", help="шаблон пути от каталога данных или имени, который не копируется"
     )
     bk.set_defaults(func=cmd_backup)
+
+    bv = sub.add_parser("backup-verify", help="проверка восстановления копии: файлы по манифесту, журналы, базы")
+    bv.add_argument("copy", help="каталог копии mandat-ГГГГММДД-ЧЧММСС")
+    bv.set_defaults(func=cmd_backup_verify)
 
     ir = sub.add_parser("incident-report", help="инцидент с ПДн: сроки 24 и 72 ч от выявления и факты журнала")
     ir.add_argument("--journal", required=True)

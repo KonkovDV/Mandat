@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -347,6 +348,52 @@ def rotate(out: Path, keep: int = KEEP, *, now: float | None = None) -> list[str
                 shutil.rmtree(item, ignore_errors=True)
                 removed.append(item.name)
     return removed
+
+
+def verify_copy(path: Path) -> list[str]:
+    """Проверка восстановления копии ``path`` (каталог ``mandat-…``): каждый файл из ``MANIFEST.json`` на месте, с тем
+    же размером и SHA-256, журналы проходят проверку цепочки, базы SQLite — ``quick_check``. Возвращает замечания;
+    пустой список — из копии можно восстановиться. Копия только читается."""
+    try:
+        manifest = json.loads((path / "MANIFEST.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"MANIFEST.json не читается: {exc}"]
+    if not isinstance(manifest, dict) or manifest.get("format") != 1 or not isinstance(manifest.get("files"), list):
+        return ["MANIFEST.json не того формата"]
+    data = path / "data"
+    problems: list[str] = list(manifest.get("problems") or [])
+    for row in manifest["files"]:
+        rel = str(row.get("path", "")) if isinstance(row, dict) else ""
+        target = data / rel
+        if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+            problems.append(f"путь {rel!r} в манифесте вне копии")
+            continue
+        try:
+            size, digest = _digest(target)
+        except OSError as exc:
+            problems.append(f"{rel}: файла нет или он не читается ({type(exc).__name__})")
+            continue
+        if (size, digest) != (row.get("bytes"), row.get("sha256")):
+            problems.append(f"{rel}: размер или SHA-256 не совпадают с манифестом")
+            continue
+        if row.get("how") == "sqlite":
+            try:
+                with contextlib.closing(sqlite3.connect(f"{target.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                    verdict = db.execute("PRAGMA quick_check").fetchone()
+            except sqlite3.Error as exc:
+                verdict = (str(exc),)
+            if not verdict or verdict[0] != "ok":
+                problems.append(f"{rel}: база не прошла quick_check")
+    for row in manifest.get("journals") or []:
+        rel = str(row.get("path", "")) if isinstance(row, dict) else ""
+        try:
+            check = journal.verify_journal(data / rel, anchors=())
+        except Exception as exc:  # noqa: BLE001 — ключ журнала не задан или файл не читается: проверки нет
+            problems.append(f"журнал {rel} не проверен: {exc}")
+            continue
+        if not check.ok:
+            problems.append(f"журнал {rel} не прошёл проверку: {check.reason}")
+    return problems
 
 
 def backup(
