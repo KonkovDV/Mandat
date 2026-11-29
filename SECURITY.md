@@ -99,7 +99,7 @@ pip-audit и Trivy идут на каждом push и PR, а на `main` ещё 
 - Secret scanning и push protection включены. Dependabot alerts и security updates включены; плановых PR нет, их выключает `.github/dependabot.yml`.
 - Private vulnerability reporting выключен. Куда писать — [выше](#нашли-уязвимость).
 - Защита `main`: запрещены force-push и удаление ветки, перед влитием нужны свежие проверки (`strict`) `docker`, `test (3.11)`, `test (3.12)`, `test (3.13)` и `analysis` (OpenSSF Scorecard). Задача `package` идёт только при push в `main`, поэтому в обязательные её не включают.
-- Изменения идут через PR с одобрением второго участника команды: это учитывает проверка Code-Review в OpenSSF Scorecard.
+- Изменения в `main` — через PR с одобрением второго участника команды: это учитывает проверка Code-Review в OpenSSF Scorecard. Обязательными PR и подписанные коммиты становятся после сдачи спринта ([дорожная карта](docs/ROADMAP.md#к-пилоту)).
 - Pages публикуются из GitHub Actions, переменная `PAGES_ENABLED` = `true`.
 
 ## Журнал и внешний якорь
