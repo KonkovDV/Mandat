@@ -13,6 +13,7 @@ import re
 from datetime import UTC, datetime
 
 import pytest
+from conftest import arabic_digits, fullwidth_digits
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
@@ -247,6 +248,13 @@ def test_unknown_fields_are_ignored(issuer, tmp_path):
         lambda b: b.update(context=None),
         # Уровень риска не из карты окон: окно свежести задаёт операция, незнакомое слово не угадывается.
         lambda b: b["context"].update(operation_risk="lowest"),
+        # Цифры не ASCII: «３» и «٣» отвергает профиль AuthZEN, а не сверка с удостоверением.
+        lambda b: b["subject"].update(id=fullwidth_digits(REP_INN)),
+        lambda b: b["subject"].update(id=arabic_digits(REP_INN)),
+        lambda b: b["resource"].update(id=fullwidth_digits(ORG_INN)),
+        lambda b: b["resource"].update(id=arabic_digits(ORG_INN)),
+        lambda b: b["action"]["properties"].update(operation_date=fullwidth_digits(_today())),
+        lambda b: b["action"]["properties"].update(operation_date=arabic_digits(_today())),
     ],
 )
 def test_malformed_request_is_400_and_spends_no_nonce(issuer, tmp_path, spoil):

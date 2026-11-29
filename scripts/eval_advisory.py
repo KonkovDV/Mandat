@@ -40,7 +40,7 @@ from typing import Any
 
 from mandat.advisory.explainer import explain, facts_of
 from mandat.advisory.gate import ground_candidates
-from mandat.advisory.llm import charter_messages, eval_complete, parse_facts
+from mandat.advisory.llm import CHARTER_MAX_TOKENS, EXPLAIN_MAX_TOKENS, charter_messages, eval_complete, parse_facts
 from mandat.domain.model import TextDocument
 from mandat.intake.case_loader import load_case_dir
 from mandat.intake.charter import CandidateFact
@@ -57,13 +57,15 @@ CHARTERS = "examples/advisory/charters.jsonl"
 ACCEPT = {"false_share": 0.02, "recall": 0.95, "explain_kept": 0.80, "p95_s": 3.0}
 
 
-def call(base: str, key: str, model: str, messages: list[dict[str, str]]) -> dict[str, Any]:
+def call(
+    base: str, key: str, model: str, messages: list[dict[str, str]], max_tokens: int = CHARTER_MAX_TOKENS
+) -> dict[str, Any]:
     extra = dict(EXTRA)
     if model.startswith("openai/gpt-oss"):  # у этих моделей рассуждение не выключается, только сокращается
         extra["reasoning"] = {"effort": "low"}
     t0 = time.monotonic()
     try:
-        out = eval_complete(base, model, key, messages, extra=extra, timeout=TIMEOUT)
+        out = eval_complete(base, model, key, messages, extra=extra, timeout=TIMEOUT, max_tokens=max_tokens)
     except Exception as exc:  # noqa: BLE001 — сбой вызова учитывается как ошибка модели
         return {"ok": False, "error": type(exc).__name__, "s": time.monotonic() - t0, "cost": 0.0}
     return {"ok": True, "text": out["text"], "s": time.monotonic() - t0, "cost": float(out["usage"].get("cost") or 0)}
@@ -106,7 +108,7 @@ def explain_item(base: str, key: str, model: str, case_dir: Path) -> dict[str, A
     meta: dict[str, Any] = {}
 
     def complete(messages: list[dict[str, str]]) -> str:
-        meta.update(call(base, key, model, messages))
+        meta.update(call(base, key, model, messages, EXPLAIN_MAX_TOKENS))
         return str(meta.get("text") or "")
 
     kept, dropped = explain(QUESTION, facts_of(report), complete)

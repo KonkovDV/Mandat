@@ -231,3 +231,21 @@ def test_stand_nginx_overwrites_client_address_and_env_file_is_private_from_crea
     # Ключ модели не лежит ни секунды в файле с правами по умолчанию.
     assert '(umask 077 && cat > "$ENV_FILE" <<ENV' in script
     assert script.index('chown root:root "$ENV_FILE" && chmod 600 "$ENV_FILE"') < script.index("MANDAT_LLM_API_KEY=")
+
+
+def test_gateway_template_answers_cors_only_for_its_own_domain(root):
+    """Шлюз стенда отвечал Access-Control-Allow-Origin: *. Спецификация разрешает только страницу самого шлюза."""
+    spec = (root / "deploy" / "yandex-api-gateway.yaml").read_text(encoding="utf-8").splitlines()
+    start = spec.index("x-yc-apigateway:")
+    block = [line.strip() for line in spec[start + 1 :] if line.startswith("  ")][:6]
+    assert block == [
+        "cors:",
+        "origin: 'https://<GATEWAY_DOMAIN>'",
+        "methods: ['GET', 'HEAD', 'POST']",
+        "allowedHeaders: ['Content-Type']",
+        "credentials: false",
+        "maxAge: 600",
+    ]
+    assert spec[start + 7] == "paths:" and "*" not in "".join(block)
+    stand = (root / "docs" / "STAND.md").read_text(encoding="utf-8")
+    assert "<GATEWAY_DOMAIN>" in stand and "Origin: https://evil.example" in stand

@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from mandat.domain.identifiers import normalize_poa_number
+from mandat.domain.identifiers import ascii_digits, normalize_poa_number
 from mandat.domain.model import Case, IntakeError, Operation, Organization, Person, TextDocument
 from mandat.intake.egrul import EgrulError, parse_egrul
 from mandat.intake.emchd import EmchdError
@@ -76,7 +76,7 @@ class ParseCache:
 
 def _cache_size() -> int:
     raw = os.environ.get("MANDAT_PARSE_CACHE", "").strip()
-    return int(raw) if raw.isdigit() else 2048
+    return int(raw) if ascii_digits(raw) else 2048
 
 
 PARSE_CACHE = ParseCache(_cache_size())
@@ -167,7 +167,7 @@ def _iso_day(value: Any) -> bool:
 
 
 _REGISTRY_KEYS = {"status", "event_date", "observed_at", "principal_inn", "representative_inn"}
-_INN = re.compile(r"\d{10}(\d{2})?")
+_INN = re.compile(r"[0-9]{10}([0-9]{2})?")  # только цифры ASCII, как у inn_valid
 
 
 def _registry_entries(value: Any) -> dict[str, str | dict[str, str]]:

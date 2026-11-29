@@ -22,6 +22,7 @@ from mandat.audit import attestation
 from mandat.audit.attestation import BANK_TZ
 from mandat.audit.signing import Keyring
 from mandat.audit.status_list import StatusRegistry
+from mandat.domain.identifiers import ascii_digits
 from mandat.services.admission import AdmissionConfig
 
 # Потолок удостоверений за жизнь процесса: реестр статусов на диске не растёт без конца.
@@ -95,7 +96,7 @@ class DemoIssuer:
         snapshots = self.status_dir / "snapshots"
         if not snapshots.is_dir():
             return
-        numbered = sorted((int(p.name), p) for p in snapshots.iterdir() if p.name.isdigit())
+        numbered = sorted((int(p.name), p) for p in snapshots.iterdir() if ascii_digits(p.name))
         for _, stale in numbered[:-KEEP_SNAPSHOTS]:
             shutil.rmtree(stale, ignore_errors=True)
 

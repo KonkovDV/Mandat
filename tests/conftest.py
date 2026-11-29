@@ -22,6 +22,16 @@ def random_key(tag: str) -> str:
     return hashlib.sha256(f"mandat-test-key:{tag}".encode()).hexdigest()
 
 
+def arabic_digits(text: str) -> str:
+    """Цифры ASCII заменены арабско-индийскими (U+0660–U+0669): ``str.isdigit`` и ``\\d`` их пропускают."""
+    return "".join(chr(0x660 + ord(c) - 48) if "0" <= c <= "9" else c for c in text)
+
+
+def fullwidth_digits(text: str) -> str:
+    """Цифры ASCII заменены полноширинными (U+FF10–U+FF19): ``str.isdigit`` и ``\\d`` их пропускают."""
+    return "".join(chr(0xFF10 + ord(c) - 48) if "0" <= c <= "9" else c for c in text)
+
+
 from mandat.api.storage import RedisStore  # noqa: E402
 from mandat.eval.synth import Scenario, build  # noqa: E402
 from mandat.intake.case_loader import load_case_inline  # noqa: E402

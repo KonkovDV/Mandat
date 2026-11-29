@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from mandat.domain.identifiers import make_inn10, make_inn12, make_ogrn, make_snils
+from mandat.domain.identifiers import ascii_digits, make_inn10, make_inn12, make_ogrn, make_snils
 from mandat.domain.model import Organization, Person
 from mandat.intake.emchd import build_emchd_xml
 
@@ -608,8 +608,8 @@ MOMENT_EXCLUDED = frozenset(
         "guid_case_transfer",
     }
 )
-_SOURCE_ID = re.compile(r"\b[MC]-\d{2}\b")
-_OFFSET = re.compile(r"[+-](0\d|1[0-4]):[0-5]\d")
+_SOURCE_ID = re.compile(r"\b[MC]-[0-9]{2}\b")
+_OFFSET = re.compile(r"[+-](0[0-9]|1[0-4]):[0-5][0-9]")
 _VERDICTS = frozenset({"confirmed", "refuted", "needs_review", "insufficient_data"})
 
 
@@ -849,7 +849,7 @@ def validate_mixes(payload: Any) -> list[str]:
                         problems.append(f"{where}.{key}: целое не меньше 1")
             if cond == "registry_moment":
                 _share(problems, f"{where}.end_of_day", params["end_of_day"])
-                _weights(problems, f"{where}.age_days", params["age_days"], lambda k: k.isdigit() and int(k) <= 30)
+                _weights(problems, f"{where}.age_days", params["age_days"], lambda k: ascii_digits(k) and int(k) <= 30)
                 _weights(problems, f"{where}.offsets", params["offsets"], lambda k: bool(_OFFSET.fullmatch(k)))
         term_total = sum(
             p.get("share", 0)

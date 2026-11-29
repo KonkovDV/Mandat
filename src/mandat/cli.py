@@ -28,6 +28,7 @@ from typing import Any
 from mandat import ENGINE
 from mandat.audit import attestation, journal, merkle
 from mandat.audit.status_list import StatusRegistry, check_status
+from mandat.domain.identifiers import ascii_digits
 from mandat.intake.case_loader import CaseError, load_case_dir
 from mandat.report.html import render
 from mandat.rules.pack import default_pack
@@ -560,13 +561,21 @@ def cmd_examples(args: argparse.Namespace) -> int:
 
 
 def _stand_access_problem() -> str | None:
-    """На стенде учётные записи консоли создаёт сам сервер; ``MANDAT_API_USERS``, если задан, должен читаться."""
+    """На стенде учётные записи консоли создаёт сам сервер; ``MANDAT_API_USERS``, если задан, должен читаться.
+
+    Срок записей посетителей в реестре заключений (``MANDAT_STAND_REGISTRY_TTL_HOURS``) тоже проверяется до старта.
+    """
     from mandat.api.principals import load_users
+    from mandat.console.rollover import ttl_hours
 
     try:
         load_users()
     except (ValueError, OSError) as exc:
         return f"MANDAT_API_USERS не читается: {exc}"
+    try:
+        ttl_hours()
+    except ValueError as exc:
+        return str(exc)
     return None
 
 
@@ -637,7 +646,7 @@ def server_options() -> dict[str, Any]:
     один клиент выбирал их за всех. Прокси обязан перезаписывать заголовок, а не дописывать к присланному клиентом.
     """
     raw = os.environ.get("MANDAT_API_MAX_CONCURRENCY", "").strip()
-    limit = int(raw) if raw.isdigit() and int(raw) > 0 else 64
+    limit = int(raw) if ascii_digits(raw) and int(raw) > 0 else 64
     proxies = trusted_proxies()
     import importlib.util
 

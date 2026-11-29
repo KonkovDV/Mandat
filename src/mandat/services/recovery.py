@@ -37,6 +37,7 @@ from mandat.api.storage import ReviewVersionConflict, Store
 from mandat.audit import journal
 from mandat.audit.signing import Signer
 from mandat.audit.status_list import PURPOSES, StatusRegistry, get_bit
+from mandat.domain.identifiers import ascii_digits
 
 ACTOR = "restore-check"
 
@@ -159,7 +160,7 @@ def _status(
             continue
         purpose = (record.get("details") or {}).get("status")
         raw = record.get("payload_hash")
-        if purpose not in PURPOSES or not isinstance(raw, str) or not raw.isdigit():
+        if purpose not in PURPOSES or not ascii_digits(raw):
             continue
         index = int(raw)
         known = str(index) in registry.entries

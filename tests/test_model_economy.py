@@ -90,11 +90,13 @@ def test_economy_refuses_while_open_and_counts_opens():
     meter.admit()  # пробный вызов
     with pytest.raises(ModelPaused, match="пробным вызовом"):
         meter.admit()
-    meter.failed("ungrounded")
+    meter.failed("ungrounded")  # неудача по содержанию общий предохранитель не трогает
+    assert meter.snapshot()["breaker"]["state"] == "half_open"
+    meter.failed("timeout")
     snap = meter.snapshot()
     assert snap["breaker_opens"] == 2 and snap["breaker"]["state"] == "open"
     assert snap["breaker"]["retry_in_seconds"] == 60 and snap["refused"] == {"breaker": 2}
-    assert snap["failure_kinds"] == {"network": 2, "ungrounded": 1} and snap["calls"] == 3
+    assert snap["failure_kinds"] == {"network": 2, "ungrounded": 1, "timeout": 1} and snap["calls"] == 3
 
 
 # --- дневной бюджет ------------------------------------------------------------------------------------------
@@ -167,7 +169,11 @@ def test_economy_cache_counts_hits_and_follows_new_limits():
 
 
 def test_counters_are_exact_under_parallel_use():
-    meter = Economy(Settings(breaker_failures=10**9, budget_usd_per_day=1000))
+    meter = Economy(
+        Settings(
+            breaker_failures=10**9, budget_usd_per_day=1000, budget_tokens_per_day=10**9, budget_calls_per_day=10**9
+        )
+    )
 
     def work() -> None:
         for _ in range(200):
@@ -387,7 +393,8 @@ def test_only_answers_the_gate_accepted_whole_are_cached(provider):
     assert advisor.model_advice(case, client)["proposed"] == 0
     snap = meter.snapshot()
     assert provider.hits == 3 and snap["cache"]["entries"] == 0
-    assert snap["failure_kinds"] == {"non_json": 1, "ungrounded": 1} and snap["breaker"]["failures_in_row"] == 2
+    # Неудачи по содержанию считаются, но общий предохранитель не трогают: паузу получает только сессия консоли.
+    assert snap["failure_kinds"] == {"non_json": 1, "ungrounded": 1} and snap["breaker"]["failures_in_row"] == 0
     provider.mode = "honest"
     first = advisor.model_advice(case, client)
     assert "cached" not in first and meter.snapshot()["breaker"]["failures_in_row"] == 0
@@ -401,11 +408,13 @@ def test_only_answers_the_gate_accepted_whole_are_cached(provider):
     assert meter.snapshot()["cache_hits"] == 3
 
 
-def test_late_answer_counts_as_timeout_but_is_kept_when_accepted(provider):
+def test_late_answer_counts_against_the_session_but_is_kept_when_accepted(provider):
     meter = Economy()
     client, case = _client(meter), _case()
-    advice = advisor.model_advice(case, client, deadline=0.0)
-    assert advice["accepted"] and meter.snapshot()["failure_kinds"] == {"timeout": 1}
+    strikes: list[str | None] = []
+    advice = advisor.model_advice(case, client, deadline=0.0, strike=strikes.append)
+    assert advice["accepted"] and meter.snapshot()["failure_kinds"] == {"late": 1} and strikes == ["late"]
+    assert meter.snapshot()["breaker"]["failures_in_row"] == 0
     assert advisor.model_advice(case, client, deadline=0.0)["cached"] is True and provider.hits == 1
 
 
@@ -413,8 +422,8 @@ def test_open_breaker_answers_by_the_rules_at_once_and_the_probe_closes_it(provi
     clock = Clock(_at("2026-11-28T12:00:00"))
     meter = Economy(Settings(breaker_failures=2, breaker_seconds=60), clock=clock, monotonic=clock)
     client, case = _client(meter), _case()
-    provider.mode = "ungrounded"
-    advisor.model_advice(case, client)
+    provider.mode = "fail"  # HTTP 503: провайдер недоступен
+    assert "модель не ответила" in advisor.model_advice(case, client)["error"]
     advisor.model_advice(case, client)
     started = time.perf_counter()
     paused = advisor.model_advice(case, client)
@@ -476,6 +485,7 @@ def test_usage_rows_render_each_state():
         "Ответы из кэша": "0",
         "Расход сегодня": "0 $",
         "Осталось на день": "1 $ из 1 $",
+        "Вызовы и токены за день": "0 из 1 000 вызовов, 0 из 1 000 000 токенов",
         "Токены: запрос и ответ": "0 и 0",
         "Предохранитель": "в норме",
     }
@@ -488,6 +498,7 @@ def test_usage_rows_render_each_state():
     assert rows["Вызовы модели"] == "1, неудачных 1" and rows["Ответы из кэша"] == "1"
     assert rows["Расход сегодня"] == "0,0042 $" and rows["Осталось на день"] == "0,9958 $ из 1 $"
     assert rows["Токены: запрос и ответ"] == "12 345 и 678"
+    assert rows["Вызовы и токены за день"] == "1 из 1 000 вызовов, 13 023 из 1 000 000 токенов"
     assert rows["Предохранитель"] == "в норме, неудач подряд: 1 из 2"
     meter.failed("timeout")
     rows = {r["label"]: r["value"] for r in advisor.usage_rows(meter.snapshot())}
@@ -571,12 +582,28 @@ def test_console_says_the_rules_answer_when_the_budget_is_spent(stand, provider,
 
 def test_console_answers_at_once_while_the_breaker_is_open(stand, provider, monkeypatch):
     monkeypatch.setenv("MANDAT_LLM_BREAKER_FAILURES", "1")
-    provider.mode = "prose"
-    assert _consult(stand)["advice"]["proposed"] == 0
+    provider.mode = "fail"  # провайдер недоступен: HTTP 503
+    assert "модель не ответила" in _consult(stand)["advice"]["error"]
     reply = _consult(stand)
     assert reply["advice"]["paused"] == "breaker" and reply["explanation"] and provider.hits == 1
     rows = {r["label"]: r["value"] for r in stand.get("/console/api/stats").json()["rows"]}
     assert rows["Предохранитель"].startswith("пауза после сбоев подряд")
+
+
+def test_bad_answers_pause_the_model_only_for_the_session_that_caused_them(stand, provider):
+    """Находка U-04: устав с подсказкой для модели три раза подряд портил ответ и открывал общий предохранитель —
+    модель вставала на паузу у всех посетителей. Теперь паузу получает только сессия, которая прислала такой устав."""
+    provider.mode = "prose"
+    for _ in range(3):
+        assert _consult(stand)["advice"]["proposed"] == 0
+    paused = _consult(stand)["advice"]
+    assert paused["paused"] == "session" and "для этой сессии" in paused["error"] and provider.hits == 3
+    snap = stand.get("/health").json()["model"]
+    assert snap["breaker"]["state"] == "closed" and snap["breaker_opens"] == 0
+    other = TestClient(stand.app)
+    assert other.post("/console/api/session", json={}).status_code == 200
+    provider.mode = "honest"
+    assert _consult(other)["advice"]["accepted"] and provider.hits == 4
 
 
 def test_console_mixed_alphabet_charter_gets_a_note_not_a_server_error(stand, provider):
@@ -592,3 +619,29 @@ def test_console_mixed_alphabet_charter_gets_a_note_not_a_server_error(stand, pr
     case_id = stand.post("/console/api/check", json={"upload": upload}).json()["case_id"]
     reply = stand.post("/console/api/consult", json={"case_id": case_id, "use_model": True})
     assert reply.status_code == 200 and "вперемешку" in reply.json()["advice"]["error"] and provider.hits == 0
+
+
+def test_only_provider_failures_reach_the_shared_breaker():
+    """Сеть, тайм-аут, HTTP 5xx и 429 — провайдер; прочие 4xx и ответ не по формату — содержание запроса."""
+
+    def http(code: int) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError("http://model", code, "x", None, None)  # type: ignore[arg-type]
+
+    assert [llm.failure_kind(http(code)) for code in (500, 503, 429, 400, 403, 413)] == [
+        "http",
+        "http",
+        "http",
+        "rejected",
+        "rejected",
+        "rejected",
+    ]
+    meter = Economy(Settings(breaker_failures=2))
+    for kind in ("rejected", "format", "non_json", "ungrounded", "late", "rejected"):
+        meter.failed(kind)
+    assert meter.snapshot()["breaker"]["state"] == "closed" and meter.snapshot()["failures"] == 6
+    meter.failed("http")
+    meter.succeeded()  # ответ провайдера сбрасывает счёт подряд
+    meter.failed("timeout")
+    assert meter.snapshot()["breaker"]["state"] == "closed"
+    meter.failed("network")
+    assert meter.snapshot()["breaker"]["state"] == "open" and meter.snapshot()["breaker_opens"] == 1

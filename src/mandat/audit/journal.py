@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from mandat.domain.identifiers import ascii_digits
 from mandat.strictjson import strict_loads
 
 GENESIS = "0" * 64
@@ -69,6 +70,8 @@ ACTIONS = (
     "conclusion_revoke",
     "conclusion_recheck",
     "conclusion_apply",
+    # Только стенд: запись посетителя ушла из общего реестра по сроку или уступила место новой (console/rollover.py).
+    "conclusion_evict",
 )
 
 
@@ -175,7 +178,7 @@ def sealed_segments(path: Path) -> list[Path]:
     if path.parent.exists():
         for item in path.parent.iterdir():
             suffix = item.name[len(prefix) :]
-            if item.name.startswith(prefix) and len(suffix) == 6 and suffix.isdigit():
+            if item.name.startswith(prefix) and len(suffix) == 6 and ascii_digits(suffix):
                 found.append((int(suffix), item))
     return [item for _, item in sorted(found)]
 
@@ -319,7 +322,7 @@ def _lock_owner_pid(lock: Path) -> int | None:
         text = lock.read_text(encoding="ascii").strip()
     except (OSError, UnicodeError):
         return None
-    if not text.isdigit():
+    if not ascii_digits(text):
         return None
     pid = int(text)
     return pid if pid > 0 else None

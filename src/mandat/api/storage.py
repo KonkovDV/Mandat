@@ -18,7 +18,8 @@
 
 Заключения юриста по уставам (``review/conclusions.py``) лежат рядом с разборами и так же пишутся только по
 ожидаемой версии. Указатель «заключения организации» строится по полю ``ogrn`` тела записи; ОГРН записи не
-меняется. Счётчики применений — отдельно от записи: проверка кейса не переписывает заключение.
+меняется. Счётчики применений — отдельно от записи: проверка кейса не переписывает заключение. Удаляет заключение
+только чистка реестра стенда (``console/rollover.py``) и тоже по ожидаемой версии; в pilot и prod её нет.
 """
 
 from __future__ import annotations
@@ -34,6 +35,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 IDEM_TTL_SECONDS = 24 * 3600.0
+# Предел хранилища в памяти процесса (стенд): отчётов всего и срок жизни отчёта.
+MEMORY_MAX_REPORTS = 2000
+MEMORY_TTL_SECONDS = 24 * 3600.0
 
 
 class Idem(NamedTuple):
@@ -174,6 +178,16 @@ class Store(Protocol):
     def erase(self, case_id: str) -> bool:
         """Удалить отчёт кейса и его ожидающую запись (152-ФЗ, ст. 21). True — отчёт был."""
 
+    def forget(self, case_id: str) -> bool:
+        """Удалить кейс целиком: отчёт, ожидающую запись и разбор. True — отчёт был.
+
+        Только стенд: кейсы сессии консоли, которая закончилась (``console/sessions.py``). ``case_id`` на стенде
+        выдаёт сервер, поэтому разбор без следа версий не спутать с новым кейсом.
+        """
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        """Убрать отчёты сверх предела памяти: (кейс, причина ``ttl`` или ``cap``). Хранилище на диске — ``[]``."""
+
     def pending(self, case_id: str) -> Pending | None:
         """Ожидающая запись по кейсу или None."""
 
@@ -219,6 +233,13 @@ class Store(Protocol):
     def conclusion_list(self, ogrn: str) -> list[tuple[str, dict[str, Any], int]]:
         """Заключения организации: (номер, заключение, версия), по номеру."""
 
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        """Удалить заключение и его счётчики, если текущая версия равна ``expected_version``.
+
+        True — запись удалена этим вызовом; False — записи нет или её версия другая. Зовёт только чистка реестра
+        стенда (``console/rollover.py``) после записи в журнал; в pilot и prod заключения не удаляются.
+        """
+
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         """Учесть применение заключения в проверке; ``cleared`` — устав закрыт и кейс не ушёл к юристу."""
 
@@ -226,13 +247,30 @@ class Store(Protocol):
         """Сколько раз заключения применены и сколько операций закрыли: номер → (применено, закрыто)."""
 
 
+def _env_number(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 class MemoryStore:
+    """Хранилище в памяти процесса: стенд и тесты. Память не бесконечна, поэтому отчётов в ней не больше
+    ``max_total`` (``MANDAT_MEMORY_STORE_MAX_REPORTS``, по умолчанию 2000) и каждый живёт не дольше ``ttl``
+    (``MANDAT_MEMORY_STORE_TTL_HOURS``, 24 часа): лишнее и старое убирает ``trim`` — самое старое первым, вместе с
+    разбором. API пишет каждое такое вытеснение в журнал."""
+
     name = "memory"
 
     def ping(self) -> None:
         return None
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_total: int | None = None, ttl_seconds: float | None = None) -> None:
+        self.max_total = max_total or int(_env_number("MANDAT_MEMORY_STORE_MAX_REPORTS", MEMORY_MAX_REPORTS))
+        self.ttl = ttl_seconds or _env_number("MANDAT_MEMORY_STORE_TTL_HOURS", MEMORY_TTL_SECONDS / 3600) * 3600
+        self._written: dict[str, float] = {}
         self._lock = threading.Lock()
         self._hits: dict[str, deque[float]] = {}
         self._reports: OrderedDict[str, tuple[dict[str, Any], str]] = OrderedDict()
@@ -278,6 +316,7 @@ class MemoryStore:
                 raise ReportQuotaExceeded(owner, max_reports)
             self._reports.pop(case_id, None)
             self._reports[case_id] = (report, owner)
+            self._written[case_id] = time.time()
 
     def room(self, owner: str, case_id: str, max_reports: int) -> bool:
         with self._lock:
@@ -362,6 +401,7 @@ class MemoryStore:
                 raise ReportQuotaExceeded(pend.owner, max_reports)
             self._reports.pop(case_id, None)
             self._reports[case_id] = (pend.report, pend.owner)
+            self._written[case_id] = now
             if evicted is not None:
                 evicted.extend(gone)
             if pend.idem is not None:
@@ -381,7 +421,33 @@ class MemoryStore:
     def erase(self, case_id: str) -> bool:
         with self._lock:
             self._pending.pop(case_id, None)
+            self._written.pop(case_id, None)
             return self._reports.pop(case_id, None) is not None
+
+    def _forget(self, case_id: str) -> bool:
+        self._pending.pop(case_id, None)
+        self._reviews.pop(case_id, None)
+        self._written.pop(case_id, None)
+        return self._reports.pop(case_id, None) is not None
+
+    def forget(self, case_id: str) -> bool:
+        with self._lock:
+            return self._forget(case_id)
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        now = time.time() if now is None else now
+        gone: list[tuple[str, str]] = []
+        with self._lock:
+            for case_id in list(self._reports):
+                if now - self._written.get(case_id, now) <= self.ttl:
+                    break  # порядок словаря — порядок записи: дальше только свежие
+                self._forget(case_id)
+                gone.append((case_id, "ttl"))
+            while len(self._reports) > self.max_total:
+                case_id = next(iter(self._reports))
+                self._forget(case_id)
+                gone.append((case_id, "cap"))
+        return gone
 
     def pending(self, case_id: str) -> Pending | None:
         with self._lock:
@@ -445,6 +511,15 @@ class MemoryStore:
         with self._lock:
             items = sorted((cid, row) for cid, row in self._conclusions.items() if row[0].get("ogrn") == ogrn)
         return [(cid, json.loads(json.dumps(body)), version) for cid, (body, version) in items]
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        with self._lock:
+            found = self._conclusions.get(conclusion_id)
+            if found is None or found[1] != expected_version:
+                return False
+            del self._conclusions[conclusion_id]
+            self._tallies.pop(conclusion_id, None)
+            return True
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         with self._lock:
@@ -719,6 +794,15 @@ class SQLiteStore:
         self._db().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
         return found
 
+    def forget(self, case_id: str) -> bool:
+        with self._tx() as db:
+            db.execute("DELETE FROM pending WHERE case_id = ?", (case_id,))
+            db.execute("DELETE FROM reviews WHERE case_id = ?", (case_id,))
+            return db.execute("DELETE FROM reports WHERE case_id = ?", (case_id,)).rowcount == 1
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        return []  # файл на диске: предел — квота владельца, место — забота банка
+
     @staticmethod
     def _pending_row(row: Any) -> Pending:
         idem = Idem(row[4], row[5], row[6]) if row[5] else None
@@ -823,6 +907,15 @@ class SQLiteStore:
             .fetchall()
         )
         return [(str(r[0]), json.loads(r[1]), int(r[2])) for r in rows]
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        with self._tx() as db:
+            gone = db.execute(
+                "DELETE FROM conclusions WHERE id = ? AND version = ?", (conclusion_id, expected_version)
+            ).rowcount
+            if gone == 1:
+                db.execute("DELETE FROM conclusion_tallies WHERE id = ?", (conclusion_id,))
+        return gone == 1
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         with self._tx() as db:
@@ -997,6 +1090,18 @@ class RedisStore:
     return {cur + 1, cur}
     """
 
+    # Удаление заключения по ожидаемой версии: запись, номер в указателе её организации и счётчики — в одном
+    # скрипте. 0 — записи нет или версия другая.
+    _CONCLUSION_DELETE = """
+    local k = KEYS[1]
+    local cur = redis.call('HGET', k, 'version')
+    if not cur or tonumber(cur) ~= tonumber(ARGV[1]) then return 0 end
+    local ogrn = redis.call('HGET', k, 'ogrn')
+    redis.call('DEL', k, KEYS[2])
+    if ogrn then redis.call('SREM', KEYS[3] .. ogrn, ARGV[2]) end
+    return 1
+    """
+
     # Watermark только растёт: сравнение и запись в одном скрипте.
     _WATERMARK = """
     local cur = redis.call('GET', KEYS[1])
@@ -1026,6 +1131,7 @@ class RedisStore:
         self._erase = client.register_script(self._ERASE)
         self._review_put = client.register_script(self._REVIEW_PUT)
         self._conclusion_put = client.register_script(self._CONCLUSION_PUT)
+        self._conclusion_delete = client.register_script(self._CONCLUSION_DELETE)
 
     def allow(self, client: str, limit: int, now: float | None = None) -> bool:
         now = time.time() if now is None else now
@@ -1130,6 +1236,17 @@ class RedisStore:
     def erase(self, case_id: str) -> bool:
         return bool(self._erase(keys=[self.prefix], args=[case_id]))
 
+    def forget(self, case_id: str) -> bool:
+        found = self.erase(case_id)
+        pipe = self.r.pipeline()
+        pipe.delete(f"{self.prefix}review:{case_id}")
+        pipe.srem(f"{self.prefix}reviews", case_id)
+        pipe.execute()
+        return found
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        return []  # Redis держит память сам (maxmemory); предел отчётов — квота владельца
+
     def _pending_from(self, case_id: str, raw: Any) -> Pending | None:
         if raw is None:
             return None
@@ -1210,6 +1327,14 @@ class RedisStore:
             if body is not None and self._text(owner) == ogrn:
                 out.append((cid, json.loads(body), int(version)))
         return out
+
+    def conclusion_delete(self, conclusion_id: str, expected_version: int) -> bool:
+        keys = [
+            f"{self.prefix}conclusion:{conclusion_id}",
+            f"{self.prefix}conclusion-tally:{conclusion_id}",
+            f"{self.prefix}conclusions:",
+        ]
+        return bool(self._conclusion_delete(keys=keys, args=[expected_version, conclusion_id]))
 
     def conclusion_tally(self, conclusion_id: str, cleared: bool) -> None:
         key = f"{self.prefix}conclusion-tally:{conclusion_id}"
