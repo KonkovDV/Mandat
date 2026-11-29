@@ -63,7 +63,8 @@ def test_auditor_only_reads(client):
 
 def test_unknown_token_and_health(client):
     assert client.get("/v1/cases/x", headers={"Authorization": "Bearer nope"}).status_code == 401
-    assert client.get("/health").json()["mode"] == "users"
+    assert "mode" not in client.get("/health").json()
+    assert client.get("/health", headers=h("audit")).json()["mode"] == "users"
 
 
 def test_single_token_mode_still_works(monkeypatch):
@@ -74,7 +75,7 @@ def test_single_token_mode_still_works(monkeypatch):
 
     monkeypatch.delenv("MANDAT_API_USERS", raising=False)
     app = TestClient(module.create_app(token="secret", rate_per_min=0))
-    assert app.get("/health").json()["mode"] == "single-token"
+    assert app.get("/health", headers={"Authorization": "Bearer secret"}).json()["mode"] == "single-token"
     assert app.get("/v1/cases/x", headers={"Authorization": "Bearer secret"}).status_code == 404
 
 

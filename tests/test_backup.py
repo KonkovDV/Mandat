@@ -234,3 +234,41 @@ def test_cli_backup(tmp_path, monkeypatch, capsys):
     (data / "journal.jsonl").write_text("не журнал\n", "utf-8")
     assert cli.main(["backup", "--data-dir", str(data), "--out", str(out)]) == 1
     assert "замечание" in capsys.readouterr().err
+
+
+# --- проверка восстановления (находка U-19 аудита) ---------------------------------------------------------------
+
+
+def test_restore_check_of_a_copy_finds_damage(tmp_path, capsys):
+    data = _stand(tmp_path)
+    copy = backups.backup(data, tmp_path / "out", exclude=("mandat-stand-*",), now=MOMENT).path
+    assert backups.verify_copy(copy) == []
+    assert cli.main(["backup-verify", str(copy)]) == 0 and json.loads(capsys.readouterr().out)["ok"] is True
+    record = copy / "data" / "conclusions" / "c-1.json"
+    record.write_text('{"case_id": "c-1", "conclusion": "отказ"}', "utf-8")
+    assert backups.verify_copy(copy) == ["conclusions/c-1.json: размер или SHA-256 не совпадают с манифестом"]
+    record.unlink()
+    (copy / "data" / "journal.jsonl.head").unlink()
+    problems = backups.verify_copy(copy)
+    assert any(p.startswith("conclusions/c-1.json: файла нет") for p in problems)
+    assert any(p.startswith("journal.jsonl.head: файла нет") for p in problems)
+    assert cli.main(["backup-verify", str(copy)]) == 1
+    (copy / "MANIFEST.json").write_text("{", "utf-8")
+    assert backups.verify_copy(copy)[0].startswith("MANIFEST.json не читается")
+
+
+def test_restore_check_reads_the_database_and_refuses_paths_outside_the_copy(tmp_path):
+    data = _stand(tmp_path)
+    copy = backups.backup(data, tmp_path / "out", exclude=("mandat-stand-*",), now=MOMENT).path
+    manifest = json.loads((copy / "MANIFEST.json").read_text("utf-8"))
+    manifest["files"].append({"path": "../../etc/passwd", "bytes": 1, "sha256": "0", "how": "copy"})
+    (copy / "MANIFEST.json").write_text(json.dumps(manifest), "utf-8")
+    assert backups.verify_copy(copy) == ["путь '../../etc/passwd' в манифесте вне копии"]
+    db = copy / "data" / "store.db"
+    broken = bytearray(db.read_bytes())
+    broken[100:4096] = b"\xff" * (4096 - 100)
+    db.write_bytes(bytes(broken))
+    row = next(r for r in manifest["files"] if r["path"] == "store.db")
+    row["bytes"], row["sha256"] = backups._digest(db)
+    (copy / "MANIFEST.json").write_text(json.dumps(manifest), "utf-8")
+    assert "store.db: база не прошла quick_check" in backups.verify_copy(copy)

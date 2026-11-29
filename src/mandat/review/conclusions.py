@@ -77,6 +77,8 @@ class Actor:
     specialization: str | None = None
     # Учётная запись сессии консоли стенда (``Principal.visitor``): её черновик — временная запись посетителя.
     visitor: bool = False
+    # Метка этой сессии консоли: запись посетителя видит и применяет только она (``api/app.py``).
+    session: str | None = None
 
     @property
     def lawyer(self) -> bool:
@@ -174,6 +176,7 @@ def _mark_visitor(body: dict[str, Any], details: dict[str, Any], actor: Actor, n
     if actor.visitor:
         body["visitor"] = True
         body["visitor_since"] = now.isoformat(timespec="microseconds")
+        body["visitor_session"] = actor.session
         details["visitor"] = True
 
 

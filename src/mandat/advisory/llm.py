@@ -22,10 +22,14 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
+import ipaddress
 import json
 import math
 import os
 import re
+import socket
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Iterable
@@ -55,9 +59,85 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, f"переадресация запрещена: {newurl}", headers, fp)
 
 
+# Имена, которые обозначают эту же машину: модель банка на том же сервере. Им разрешён только адрес loopback.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+class ModelAddressRefused(ConnectionRefusedError):
+    """Имя хоста модели из списка разрешённых разрешилось в адрес, куда запрос не уходит: loopback, link-local,
+    частная сеть без явного разрешения. Так ловится подмена DNS: имя то, а адрес — служба метаданных облака."""
+
+
+def _private_network_allowed() -> bool:
+    flag = os.environ.get("MANDAT_LLM_ALLOW_PRIVATE_NETWORK", "").strip().lower()
+    return flag in {"1", "true", "yes", "on"}
+
+
+def address_allowed(host: str, raw: str) -> bool:
+    """Можно ли соединяться с адресом ``raw``, в который разрешилось имя ``host`` из списка разрешённых.
+
+    Явно локальное имя (127.0.0.1, ::1, localhost) — только loopback. Остальные — только публичный адрес; частная сеть
+    банка (10/8, 172.16/12, 192.168/16, fc00::/7) — с ``MANDAT_LLM_ALLOW_PRIVATE_NETWORK=1``. Loopback, link-local
+    (169.254/16, служба метаданных облака), multicast и служебные адреса — никогда.
+    """
+    address = ipaddress.ip_address(raw.split("%", 1)[0])
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if host.lower().strip("[]") in LOCAL_HOSTS:
+        return address.is_loopback
+    if address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified:
+        return False
+    if address.is_private:
+        return _private_network_allowed() and not address.is_reserved
+    return address.is_global
+
+
+def checked_address(host: str, port: int) -> str:
+    """Адрес для соединения: имя разрешается один раз, адрес проверяется, и соединение идёт именно на него."""
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    for *_, sockaddr in infos:
+        raw = str(sockaddr[0])
+        if not address_allowed(host, raw):
+            raise ModelAddressRefused(f"хост модели {host!r} разрешился в адрес {raw}, туда запрос не уходит")
+    if not infos:
+        raise ModelAddressRefused(f"хост модели {host!r} не разрешился")
+    return str(infos[0][4][0])
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        address = checked_address(self.host, self.port)
+        self.sock = socket.create_connection((address, self.port), self.timeout, getattr(self, "source_address", None))
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, port: int | None = None, *, context: ssl.SSLContext | None = None, **kw: Any) -> None:
+        self._tls = context or ssl.create_default_context()
+        super().__init__(host, port, context=self._tls, **kw)
+
+    def connect(self) -> None:
+        address = checked_address(self.host, self.port)
+        sock = socket.create_connection((address, self.port), self.timeout, getattr(self, "source_address", None))
+        # Сертификат и SNI — по имени хоста: адрес закреплён, проверка TLS та же, что без закрепления.
+        self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(_PinnedHTTPSConnection, req, context=getattr(self, "_context", None))
+
+
 def _opener() -> urllib.request.OpenerDirector:
-    # Пустой ProxyHandler: переменные HTTP(S)_PROXY окружения не перенаправляют данные клиента.
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    # Пустой ProxyHandler: переменные HTTP(S)_PROXY окружения не перенаправляют данные клиента. Соединение идёт на
+    # проверенный адрес хоста (``checked_address``), а не на тот, что вернёт второй запрос к DNS.
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirect(), _PinnedHTTPHandler(), _PinnedHTTPSHandler()
+    )
 
 
 class LlmDisabled(RuntimeError):
@@ -366,7 +446,13 @@ def eval_complete(
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         method="POST",
     )
-    handlers = (urllib.request.ProxyHandler({}), _NoRedirect()) if loopback else (_NoRedirect(),)
+    pinned = (_PinnedHTTPHandler(), _PinnedHTTPSHandler())
+    if loopback:
+        handlers: tuple[urllib.request.BaseHandler, ...] = (urllib.request.ProxyHandler({}), _NoRedirect(), *pinned)
+    elif urllib.request.getproxies().get("https") and not urllib.request.proxy_bypass(host):
+        handlers = (_NoRedirect(),)  # адрес хоста разрешает прокси разработчика, закреплять нечего
+    else:
+        handlers = (_NoRedirect(), *pinned)
     with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
         raw = response.read(MAX_RESPONSE_BYTES + 1)
     if len(raw) > MAX_RESPONSE_BYTES:

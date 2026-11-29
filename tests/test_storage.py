@@ -107,7 +107,7 @@ def test_api_reports_survive_between_app_instances(tmp_path):
     assert one.post("/v1/cases", json=manifest, headers=h).status_code == 200
     assert two.get(f"/v1/cases/{manifest['case_id']}", headers=h).status_code == 200
     assert two.post("/v1/cases", json=manifest, headers=h).status_code == 409
-    assert two.get("/health").json()["store"] == "sqlite"
+    assert two.get("/health", headers=h).json()["store"] == "sqlite"
 
 
 def test_api_rate_limit_is_shared(tmp_path):
