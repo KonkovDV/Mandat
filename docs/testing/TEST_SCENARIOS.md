@@ -73,7 +73,7 @@
 | R-TERM-001 | Срок действия указан или определяется по закону | `test_r_term_001_no_term_defaults_to_one_year` |
 | R-TERM-002 | Дата операции попадает в срок каждой МЧД цепочки | `test_r_term_002_expired_refutes`, `test_r_term_002_no_term_after_a_year_refutes` |
 | R-EIO-001 | Корневую МЧД подписал руководитель по ЕГРЮЛ на дату выдачи | `test_r_eio_001_signer_not_eio_refutes` |
-| R-EIO-002 | Руководитель сменился после выдачи МЧД: сигнал, а не прекращение | `test_r_eio_002_fresh_change_needs_review`, `test_r_eio_002_old_change_is_signal_and_confirms` |
+| R-EIO-002 | Смена руководителя после выдачи МЧД или незадолго до операции: сигнал, а не прекращение | `test_r_eio_002_fresh_change_needs_review`, `test_r_eio_002_old_change_is_signal_and_confirms`, `test_fresh_director_who_signed_the_poa_sends_the_case_to_review` |
 | R-EIO-003 | Нет отметки о недостоверности сведений о руководителе | `test_r_eio_003_unreliable_needs_review` |
 | R-EIO-004 | Организация действует: не ликвидирована, доверитель и представитель не в банкротстве | `test_r_eio_004_liquidated_refutes`, `test_r_eio_004_bankruptcy_terminating_refutes`, `test_r_eio_004_observation_needs_review`, `test_r_eio_004_bankruptcy_mapping` |
 | R-BNK-001 | Сведения о банкротстве доверителя и заявителя получены и распознаны | `test_bankruptcy_status_outside_dictionary`, `test_r_bnk_001_missing_bankruptcy_blocks_strict_confirmation` |

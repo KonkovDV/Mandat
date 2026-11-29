@@ -1,11 +1,12 @@
 """Повторные клиенты: сколько платежей уходит к человеку без реестра заключений юриста и с ним.
 
 Прогон считают настоящие правила в строгом профиле в конфигурации пилота: все правила пакета утверждены
-записями юриста (здесь — ключом этого прогона), реестр МЧД, ЕГРЮЛ и ЕФРСБ отвечают через адаптеры банка (здесь —
-данными кейса), подпись МЧД подтвердило СКЗИ (здесь — заглушка «проверено»). Тогда кейс к человеку ведёт только
-устав, и видна работа реестра. Без реестра каждый платёж, для которого политика банка требует устав, идёт к
-юристу. С реестром к человеку идут первая операция каждой редакции устава (по ней юрист и записывает заключение),
-операции вне области заключения и операции, на которых срабатывает ограничение устава из заключения.
+записями юриста (здесь — ключом этого прогона), реестр МЧД, ЕГРЮЛ, ЕФРСБ и реестр нотариальных действий отвечают
+через адаптеры банка (здесь — данными кейса), подпись МЧД подтвердило СКЗИ (здесь — заглушка «проверено»). Тогда
+кейс к человеку ведёт только устав, и видна работа реестра. Без реестра каждый платёж, для которого политика банка
+требует устав, идёт к юристу. С реестром к человеку идут первая операция каждой редакции устава (по ней юрист
+и записывает заключение), операции вне области заключения и операции, на которых срабатывает ограничение устава
+из заключения.
 
 Клиенты и операции синтетические (``eval/synth``): десять организаций, у каждой десять платежей раз в две недели
 с 20.10.2026. Виды уставов: без ограничений на платежи, с порогом одобрения 300 000 ₽, с непонятным шаблонам
@@ -31,13 +32,20 @@ from mandat.domain.conclusion import MSK, Conclusion
 from mandat.domain.model import Case, PowerOfAttorney
 from mandat.eval.synth import OP_DATE, build
 from mandat.intake.case_loader import load_case_inline
-from mandat.ports import FixtureBankruptcy, FixtureRegistry, Ports, SignatureResult, SignatureStatus
+from mandat.ports import (
+    FixtureBankruptcy,
+    FixtureNotaryRegistry,
+    FixtureRegistry,
+    Ports,
+    SignatureResult,
+    SignatureStatus,
+)
 from mandat.review import conclusions as lifecycle
 from mandat.rules.approvals import Approvals, sign_record
 from mandat.rules.pack import default_catalog, default_pack
 from mandat.services.verify import verify_case
 
-TRUSTED = frozenset({"registry", "egrul", "bankruptcy", "signature"})
+TRUSTED = frozenset({"registry", "egrul", "bankruptcy", "notary", "signature"})
 OPERATIONS_PER_CLIENT = 10
 STEP_DAYS = 14
 CAP_RUB = 1_000_000
@@ -240,7 +248,12 @@ def run(*, journal_path: Path | None = None) -> RepeatResult:
             versions.add(version)
             case, amount = _case(client, index, kind, version)
             now = datetime.combine(case.operation.on_date, time(10, 0), MSK)
-            ports = Ports(FixtureRegistry(case.registry), StandVerifiedSignature(), FixtureBankruptcy(case.bankruptcy))
+            ports = Ports(
+                FixtureRegistry(case.registry),
+                StandVerifiedSignature(),
+                FixtureBankruptcy(case.bankruptcy),
+                FixtureNotaryRegistry(case.notary_registry),
+            )
             op = Operation(client, index, kind, case.operation.on_date, amount, version)
             op.restricted = _restricted(kind, amount)
             plain = verify_case(

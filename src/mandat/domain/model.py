@@ -161,6 +161,8 @@ class PowerOfAttorney:
     format_questions: tuple[str, ...] = ()  # поля, обязательность которых не установлена: решает юрист
     representative_kinds: tuple[str, ...] = ()  # вид каждого представителя по элементу внутри Пред
     notarized: bool = False  # в МЧД есть сведения о нотариальном удостоверении (СвНотУд)
+    # Регистрационный номер нотариуса (СвНотУд/СвНотДейств/@РегНомНот): ключ запроса к реестру нотариальных действий.
+    notary_reg_number: str | None = None
     policy_gaps: tuple[str, ...] = ()  # по схеме поле необязательно, но без него проверку не провести
     subdelegator_kind: str | None = None  # вид передоверителя по самой МЧД (ветвь Передов), иначе None
     # Ещё лица, действующие без доверенности (ЛицоБезДов повторяется, XSD: maxOccurs=unbounded): МЧД подписывает
@@ -267,6 +269,8 @@ class Case:
     paper_poas: tuple[TextDocument, ...] = ()
     registry: dict[str, str | dict[str, str]] = field(default_factory=dict)  # номер -> статус или снимок
     bankruptcy: dict[str, str] = field(default_factory=dict)
+    # Стенд: ответ реестра нотариальных действий по номеру МЧД — статус или {status, entry_date?, notary?}
+    notary_registry: dict[str, str | dict[str, str]] = field(default_factory=dict)
     intake_errors: tuple[IntakeError, ...] = ()
     inputs: tuple[dict[str, str], ...] = ()
     charter_disposition: str | None = None

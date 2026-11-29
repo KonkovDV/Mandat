@@ -171,11 +171,14 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
     # Пустой элемент или элемент без реквизитов — пробел формата.
     notary_nodes = root.findall(spec["transfer"]["notarization_path"] if transfer else spec["notarization_path"])
     notarized = False
+    notary: str | None = None
     if len(notary_nodes) > 1:
         raise EmchdError("сведения о нотариальном удостоверении указаны несколько раз")
     if notary_nodes:
         try:
             details = [xpath.read(notary_nodes[0], path) for path in spec["notarization_details"]]
+            # Регистрационный номер нотариуса — ключ запроса к реестру нотариальных действий.
+            notary = xpath.read(notary_nodes[0], spec["notarization_notary"])
         except xpath.AmbiguousField as exc:
             raise EmchdError(f"нотариальное удостоверение: {exc}") from exc
         notarized = all(details)
@@ -270,6 +273,7 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
         format_questions=tuple(questions),
         representative_kinds=tuple(kinds),
         notarized=notarized,
+        notary_reg_number=notary if notarized else None,
         policy_gaps=tuple(policy),
         subdelegator_kind=subdelegator_kind,
         co_signers=tuple(co_signers),

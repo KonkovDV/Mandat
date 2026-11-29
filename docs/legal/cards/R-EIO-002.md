@@ -1,4 +1,4 @@
-# R-EIO-002. Руководитель сменился после выдачи МЧД: сигнал, а не прекращение
+# R-EIO-002. Смена руководителя после выдачи МЧД или незадолго до операции: сигнал, а не прекращение
 
 > Карточка собрана командой `python scripts/gen_norm_cards.py` из пакета правил, трассировки норм и вопросов юристу. Руками её не правят: тест `test_norm_cards_are_up_to_date` сверяет файл с генератором.
 
@@ -13,7 +13,7 @@
 | Подразделение | Сопровождение юрлиц |
 | Параметры банка (подписью не покрываются) | `fresh_change_days = 30` |
 | Реализация | `src/mandat/rules/checks.py::eio_changed` |
-| Тесты | `test_r_eio_002_fresh_change_needs_review`, `test_r_eio_002_old_change_is_signal_and_confirms`, `test_r_eio_002_head_who_signed_is_still_in_office` |
+| Тесты | `test_r_eio_002_fresh_change_needs_review`, `test_r_eio_002_old_change_is_signal_and_confirms`, `test_r_eio_002_head_who_signed_is_still_in_office`, `test_fresh_director_who_signed_the_poa_sends_the_case_to_review`, `test_fresh_first_director_of_a_new_company_is_only_a_note` |
 
 ## Норма
 
@@ -47,7 +47,7 @@
 
 Подпись ставится под хешем утверждаемого текста правила: группа, название, норма и эффекты (`rules/approvals.py::rule_text_sha256`). Правка любого из них меняет хеш и снимает утверждение.
 
-`de4b3f0148675c5fc498cdcabe01a4cb1794ee1441b172ace88f305f949a7e0e`
+`8c57aa42af59fce8e3668d27936f3a982406f719c130c88ace131ff9e6520630`
 
 Для этого правила хеш включает и каталог операций `src/mandat/data/operations.json` (sha256 `6e433b8390c71326…`): какие коды полномочий покрывают операцию, нужен ли устав и высок ли риск. Правка каталога тоже снимает утверждение.
 

@@ -80,6 +80,26 @@
       }
     },
     "bankruptcy": {"type": "object", "additionalProperties": {"type": "string"}},
+    "notary_registry": {
+      "type": "object",
+      "description": "Стенд: ответ реестра нотариальных действий по номеру нотариально удостоверенной МЧД (valid, revoked, not_found). Строка статуса или объект; entry_date — дата внесения сведений об отмене, notary — регистрационный номер нотариуса (РегНомНот)",
+      "propertyNames": {"pattern": "[^\\s{}]"},
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "string"},
+          {
+            "type": "object",
+            "required": ["status"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {"type": "string"},
+              "entry_date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+              "notary": {"type": "string", "minLength": 5, "maxLength": 13}
+            }
+          }
+        ]
+      }
+    },
     "charter_disposition": {"enum": ["no_applicable_restriction", null]},
     "subdelegation_forms": {
       "type": "object",

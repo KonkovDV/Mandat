@@ -114,7 +114,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "object",
                     "description": "Манифест кейса, контракт docs/api/case-manifest.schema.json. Реквизиты — "
                     "строками: число теряет ведущие нули. Ещё можно передать registry, bankruptcy, "
-                    "charter_disposition и subdelegation_forms.",
+                    "notary_registry, charter_disposition и subdelegation_forms.",
                     "required": ["organization", "operation"],
                     "properties": {
                         "organization": {"type": "object", "description": "inn, ogrn, kpp, name"},
