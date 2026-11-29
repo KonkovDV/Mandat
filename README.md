@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-on-dark.svg">
-    <img src="docs/assets/logo.png" alt="Мандат" width="420">
+    <img src="docs/assets/logo.svg" alt="Мандат" width="420">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://konkovdv.github.io/Mandat/"><img alt="Страница проекта" src="https://img.shields.io/badge/%D1%81%D0%B0%D0%B9%D1%82-GitHub_Pages-0A2896?style=for-the-badge&logo=githubpages&logoColor=white"></a>
+  <a href="https://konkovdv.github.io/Mandat/"><img alt="Страница проекта" src="https://img.shields.io/badge/%D1%81%D0%B0%D0%B9%D1%82-GitHub_Pages-0A2896?style=for-the-badge"></a>
   <a href="https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/"><img alt="Живой стенд" src="https://img.shields.io/badge/%D1%81%D1%82%D0%B5%D0%BD%D0%B4-%D0%BA%D0%BE%D0%BD%D1%81%D0%BE%D0%BB%D1%8C_%D1%81%D0%BE%D1%82%D1%80%D1%83%D0%B4%D0%BD%D0%B8%D0%BA%D0%B0-1A9F68?style=for-the-badge"></a>
   <a href="submission/slides/Mandat_VTB.pdf"><img alt="Презентация, PDF" src="https://img.shields.io/badge/%D0%BF%D1%80%D0%B5%D0%B7%D0%B5%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F-PDF%2C_44_%D1%81%D0%BB%D0%B0%D0%B9%D0%B4%D0%B0-CC1E34?style=for-the-badge"></a>
   <a href="https://konkovdv.github.io/Mandat/materials/Mandat_demo.mp4"><img alt="Видео-демо" src="https://img.shields.io/badge/%D0%B2%D0%B8%D0%B4%D0%B5%D0%BE-%D0%B4%D0%B5%D0%BC%D0%BE%2C_2%2C5_%D0%BC%D0%B8%D0%BD-E0A030?style=for-the-badge"></a>

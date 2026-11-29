@@ -13,7 +13,9 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # На PR новый прогон отменяет старый; на main каждый коммит проверяется до конца,
+  # иначе отменённый прогон красит значок CI в README, хотя ничего не упало.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
