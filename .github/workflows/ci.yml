@@ -37,6 +37,9 @@ jobs:
       # Зависимости только из lock-файла с хешами, сам пакет поверх без зависимостей.
       - run: python -m pip install --require-hashes -r requirements/dev.lock -r requirements/build.lock
       - run: python -m pip install --no-deps --no-build-isolation -e .
+      # age шифрует копии стенда: без него тесты шифрованного бэкапа и проверки восстановления пропускаются,
+      # а check_no_skips пропусков не допускает.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q age
       - run: python -m ruff check src tests scripts tools fuzz
       - run: python -m ruff format --check src tests scripts tools fuzz
       - run: python -m mypy

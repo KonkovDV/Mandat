@@ -12,6 +12,9 @@
   или вызовов доходит до потолка, модель выключена до полуночи по Москве. Вызов, начатый до потолка, завершается:
   превышение — не больше расхода вызовов, которые уже шли. Счётчики дня лежат в файле ``budget_file``: перезапуск
   службы их не обнуляет.
+* Темп. Не больше ``calls_per_minute`` вызовов за скользящую минуту на процесс (на стенде — 5): вызов сверх
+  получает ``ModelPaused`` до того, как уйдёт в сеть, консультант отвечает по правилам. Скрипт не выжжет дневной
+  бюджет за минуты и не оставит жюри без модели до полуночи. 0 выключает ограничение.
 * Кэш. Ответ, который шлюз принял целиком, хранится в памяти по SHA-256 точных сообщений и модели: такой же запрос
   получает его без вызова модели. Ответ не JSON, с отброшенным фактом или ошибка в кэш не попадают.
 * Счётчики: вызовы, неудачи, открытия предохранителя, попадания в кэш, токены и стоимость — без ключей, текста
@@ -29,7 +32,7 @@ import math
 import os
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -60,6 +63,8 @@ class Settings:
     budget_tokens_per_day: int = 1_000_000
     budget_calls_per_day: int = 1000
     budget_file: str | None = None
+    # Вызовов за скользящую минуту на процесс; 0 — без ограничения.
+    calls_per_minute: int = 0
 
 
 def _count(raw: object) -> int:
@@ -320,6 +325,7 @@ class Economy:
         self.cost_usd = 0.0
         self.failure_kinds: dict[str, int] = {}
         self.refused: dict[str, int] = {}
+        self._recent: deque[float] = deque()  # монотонное время вызовов за последнюю минуту
 
     def configure(self, settings: Settings) -> None:
         """Новые пороги без потери счётчиков, расхода дня и кэша."""
@@ -350,17 +356,40 @@ class Economy:
         note = f"модель на паузе после сбоев подряд: ответ дают только правила, следующая попытка через {after}"
         return ModelPaused("breaker", datetime.fromtimestamp(now + wait, MOSCOW), note)
 
+    def _rate_wait(self, tick: float) -> float | None:
+        """Сколько ждать до следующего вызова, если минута уже набрана; ``None`` — можно вызывать."""
+        limit = self.settings.calls_per_minute
+        while self._recent and tick - self._recent[0] >= 60.0:
+            self._recent.popleft()
+        if limit <= 0 or len(self._recent) < limit:
+            return None
+        return max(0.0, 60.0 - (tick - self._recent[-limit]))
+
+    def _rate_pause(self, now: float, wait: float) -> ModelPaused:
+        limit = self.settings.calls_per_minute
+        note = (
+            f"модель отвечает не чаще {limit} раз в минуту на весь стенд: этот ответ дают правила, "
+            f"следующий вызов модели — через {_seconds(wait)}"
+        )
+        return ModelPaused("rate", datetime.fromtimestamp(now + wait, MOSCOW), note)
+
     def admit(self) -> None:
-        """Перед вызовом модели: бюджет дня и предохранитель. Отказ — ``ModelPaused``, и в сеть ничего не уходит."""
+        """Перед вызовом модели: бюджет дня, темп в минуту и предохранитель. Отказ — ``ModelPaused``, и в сеть ничего
+        не уходит. Темп проверяется до предохранителя: отказ по темпу не тратит его пробный вызов."""
         with self._lock:
             now, tick = self._clock(), self._monotonic()
             if self.budget.exhausted(now):
                 self.refused["budget"] = self.refused.get("budget", 0) + 1
                 raise self._budget_pause(now)
+            wait = self._rate_wait(tick)
+            if wait is not None:
+                self.refused["rate"] = self.refused.get("rate", 0) + 1
+                raise self._rate_pause(now, wait)
             if not self.breaker.allow(tick):
                 self.refused["breaker"] = self.refused.get("breaker", 0) + 1
                 raise self._breaker_pause(now, tick)
             self.calls += 1
+            self._recent.append(tick)
             self.budget.call(now)
 
     def paused(self) -> ModelPaused | None:
@@ -369,6 +398,9 @@ class Economy:
             now, tick = self._clock(), self._monotonic()
             if self.budget.exhausted(now):
                 return self._budget_pause(now)
+            wait = self._rate_wait(tick)
+            if wait is not None:
+                return self._rate_pause(now, wait)
             if self.breaker.state(tick) == OPEN:
                 return self._breaker_pause(now, tick)
             return None
