@@ -584,8 +584,8 @@
       ["Операция", op.name || op.code || "—"],
       ["Сумма", rub(op.amount_rub)],
       ["Дата операции", day(op.date)],
-    ].forEach(([k, val]) => {
-      const cell = el("div");
+    ].forEach(([k, val], i) => {
+      const cell = el("div", i < 2 ? "wide" : "");
       cell.append(el("dt", "", k), el("dd", "", val));
       facts.append(cell);
     });

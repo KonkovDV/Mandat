@@ -262,6 +262,7 @@ textarea { resize: vertical; line-height: 1.45; }
 .reason .gloss { font-size: 14.5px; color: var(--muted); max-width: 80ch; }
 .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, .9fr); gap: var(--s2) var(--s4); margin: 0; }
 @media (max-width: 900px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .facts .wide { grid-column: 1 / -1; } }
 @media (max-width: 340px) { .facts { grid-template-columns: minmax(0, 1fr); } }
 .label-big:focus { outline: none; }
 .facts div { min-width: 0; }
