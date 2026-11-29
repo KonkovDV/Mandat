@@ -167,7 +167,10 @@
   function hours(value) {
     return String(value).replace(".", ",") + " ч";
   }
+  const SESSION_REPLACED = "Прежняя сессия закончилась — открыта новая, кейсы прежней сессии стёрты со стенда.";
   function notice(text) {
+    // Ошибка сразу после смены сессии (например, кейс прежней сессии) не стирает объяснение, почему так вышло.
+    if (text !== SESSION_REPLACED && Date.now() - (state.replacedAt || 0) < 3000) text = SESSION_REPLACED + " " + text;
     $("#notice-text").textContent = text;
     $("#notice").hidden = false;
     clearTimeout(notice.timer);
@@ -246,10 +249,12 @@
   function sessionReplaced() {
     ["#check-result", "#check-history", "#consult-result", "#review-queue", "#review-done", "#registry-result", "#dbo-credential", "#dbo-log"].forEach((sel) => clear($(sel)));
     state.decided = [];
+    state.dbo = false;
     scenarioButtons([]);
     $("#dbo-hint").textContent = "Сначала выпустите удостоверение — кнопки ниже станут доступны.";
     $$(".case-btn[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
-    notice("Прежняя сессия закончилась, открыта новая. Кейсы прежней сессии стёрты со стенда — проверьте кейс заново.");
+    notice(SESSION_REPLACED);
+    state.replacedAt = Date.now();
   }
   function problemText(reply) {
     const detail = reply.data && reply.data.detail;
@@ -758,6 +763,7 @@
     busy(button, true, "Консультант читает…");
     const reply = await call("POST", "/console/api/consult", { case_id: caseId, use_model: $("#consult-model").checked });
     busy(button, false);
+    button.disabled = $("#consult-case").disabled;
     if (!reply.ok) {
       notice("Консультант не ответил: " + problemText(reply));
       return;
@@ -1165,6 +1171,7 @@
     card.append(body);
     target.append(card);
     markLatest($("#dbo"), card, "ok");
+    state.dbo = true;
     scenarioButtons(["pay", "replay", "over", "takeover"]);
     reveal($("#dbo-actions"));
     $("#dbo-hint").textContent = "Выберите, что делает интернет-банк. Ответ банка появится ниже, новые — сверху.";
@@ -1184,7 +1191,7 @@
       button.setAttribute("aria-busy", "true");
       const reply = await call("POST", "/console/api/dbo/authorize", { scenario, channel: state.channel });
       button.removeAttribute("aria-busy");
-      button.disabled = false;
+      button.disabled = !state.dbo;
       if (!reply.ok) {
         notice("Допуск не запрошен: " + problemText(reply));
         return;
