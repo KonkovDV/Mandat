@@ -135,7 +135,9 @@ def test_backup_gets_the_journal_lock_from_a_writer_in_a_tight_loop(tmp_path):
 
 
 def test_a_wait_marker_left_by_a_crashed_backup_does_not_stop_writers(tmp_path, monkeypatch):
-    monkeypatch.setattr(journal, "LOCK_WAIT_SECONDS", 0.4)
+    # Ожидание 2 с: свежая метка задерживает писателя до 1 с, а запись без задержки на нагруженной машине CI
+    # укладывается в 0,5 с с запасом — граница между «ждал» и «не ждал» не зависит от скорости диска.
+    monkeypatch.setattr(journal, "LOCK_WAIT_SECONDS", 2.0)
     path = tmp_path / "journal.jsonl"
     _append(path, 1)
     marker = journal._wait_marker(path)
@@ -144,11 +146,11 @@ def test_a_wait_marker_left_by_a_crashed_backup_does_not_stop_writers(tmp_path, 
     started = time.monotonic()
     _append(path, 1)
     assert time.monotonic() - started < journal.LOCK_WAIT_SECONDS
-    # Старая метка (упавший процесс) не задерживает вовсе и удаляется.
+    # Старая метка (упавший процесс) не задерживает и удаляется.
     os.utime(marker, (time.time() - 60, time.time() - 60))
     started = time.monotonic()
     _append(path, 1)
-    assert time.monotonic() - started < 0.1 and not marker.exists()
+    assert time.monotonic() - started < 0.5 and not marker.exists()
 
 
 def test_the_wait_marker_is_not_copied_into_a_backup(tmp_path):

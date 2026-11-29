@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-29T10:33:16+00:00",
+  "generated_at": "2026-11-29T10:43:21+00:00",
   "engine": "mandat/0.4.0",
   "source": {
-    "base_commit": "632b349cff1958fbaddff80673df1dbef5ed6fd1",
+    "base_commit": "9c599562081face257350ada10d396498d521f90",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "783e93584963f59c5036995f2383a03b9c84399181659d489323993aaca97864",
+    "sha256": "b7911793d65c720000849fbe400cad4faabe9199ac5494453bd5e9ce1df04e69",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -187,15 +187,15 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.65,
-    "p95_ms": 2.49,
+    "median_ms": 1.53,
+    "p95_ms": 2.33,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "3212 passed in 235.93s (0:03:55)",
+    "summary": "3212 passed in 224.45s (0:03:44)",
     "passed": 3212,
     "collected": 3212,
     "coverage_percent": 96.0
