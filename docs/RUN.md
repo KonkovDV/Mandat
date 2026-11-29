@@ -77,6 +77,7 @@ Docker поднимает API только на localhost: `docker compose up --
 | `GET /v1/cases/{id}/review` | то же и `reviewer`: чужой кейс — пока он в разборе или если `reviewer` уже действовал по нему | состояние разбора и версия для `expected_version` |
 | `POST /v1/cases/{id}/review/{action}` | `operator`, `reviewer` | действие разбора: `appeal`, `open`, `accept`, `reject`, `request_docs`, `close`, `require` ([разбор](REVIEW.md)) |
 | `GET /v1/review/queue` | любая роль; `operator` видит свои кейсы | кейсы, ждущие человека, по сроку |
+| `POST /v1/conclusions`, `GET /v1/conclusions`, `POST /v1/conclusions/{id}/{confirm\|approve\|revoke}`, `POST /v1/cases/{id}/conclusion-draft` | черновик — `operator`, `reviewer`; утверждает юрист, не автор; читают все, кроме `dbo` | реестр заключений юриста по редакции устава ([реестр заключений](CONCLUSIONS.md#api-и-хранение)) |
 | `POST /v1/events` | `operator`, `reviewer`, `admin` | оценка событий мониторинга и сроков МЧД: момент — `as_of` в теле или время сервера, `notice_days` — за сколько дней предупреждать (по умолчанию 30); повтор того же события тревоги не дублирует, ответ — до 1 000 000 связей «тревога — право», больше — 422; статусы удостоверений не меняет, их пишет `mandat monitor` |
 | `POST /v1/operations/authorize` | `dbo` для своих `audiences`; на стенде также `operator`, `reviewer`, `admin` | допуск одной операции по удостоверению ([ниже](#допуск-операции-для-дбо)) |
 | `GET /.well-known/authzen-configuration` | любая роль | метаданные точки решений по OpenID AuthZEN 1.0 ([ниже](#допуск-по-openid-authzen-10)) |

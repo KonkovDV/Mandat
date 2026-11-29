@@ -11,11 +11,12 @@
 | Вход | Где | Граница сейчас |
 |---|---|---|
 | CLI | `cli.py` | локальный оператор, файлы с диска. `mandat demo` и `mandat eval` в защищённом режиме завершаются ошибкой |
-| HTTP | `api/app.py`: `POST /v1/cases`, `GET /v1/cases/{id}`, `GET …/report.html`, `GET …/review`, `POST …/review/{action}`, `GET /v1/review/queue`, `POST /v1/events`, `GET /health`, `GET /readyz` | Bearer-токен, роли `operator`, `reviewer`, `auditor`, `admin` (`api/principals.py`), лимит частоты, тело до 8 МБ потоком, глубина JSON до 64. Профиль `demo` вне demo/dev/test — 403, по умолчанию `strict` |
+| HTTP | `api/app.py`: `POST /v1/cases`, `GET /v1/cases/{id}`, `GET …/report.html`, `POST …/erase`, `GET …/review`, `POST …/review/{action}`, `GET /v1/review/queue`, `/v1/conclusions…`, `POST /v1/events`, `POST /v1/operations/authorize`, `/access/v1/…` (AuthZEN), `GET /health`, `GET /readyz` ([маршруты](RUN.md#маршруты)) | Bearer-токен, роли `operator`, `reviewer`, `auditor`, `admin`, `dbo` (`api/principals.py`), лимит частоты, тело до 8 МБ потоком, глубина JSON до 64. Профиль `demo` вне demo/dev/test — 403, по умолчанию `strict` |
+| Консоль стенда | `console/routes.py`: `/console/` и `/console/api/…` | только `demo`, `dev`, `test` с `MANDAT_STAND=1`; у каждой сессии браузера свои учётные записи API, токены на сервере, cookie `HttpOnly`, `SameSite=Strict`; POST только `application/json` без чужого `Origin`, тело до 512 КБ ([стенд](STAND.md#что-защищает-стенд)) |
 | Библиотека | `services/verify.py::verify_case` | вызывающий код задаёт `ports`, `trusted_sources`, `now`; профиль по умолчанию берётся из режима (`services/env_policy.py`) |
 | Файлы кейса | манифест, XML МЧД, выписки, устав | недоверенные. Отметки клиента об уставе и форме передоверия принимает только профиль demo вне защищённого режима |
 | Снимки источников | выписка ЕГРЮЛ, снимок реестра МЧД, сведения о банкротстве и ответ реестра нотариальных действий в пакете | недоверенные, пока источник не входит в `trusted_sources`; снимок реестра без момента запроса вне demo — «не проверено» |
-| Модель | `MANDAT_LLM_BASE_URL`, `MANDAT_LLM_ALLOWED_HOSTS` (по умолчанию `127.0.0.1,localhost`) | без переадресаций и прокси, ответ до 2 МБ, числовые поля проверяются схемой, текст документа отделён маркерами |
+| Модель | `MANDAT_LLM_BASE_URL`, `MANDAT_LLM_ALLOWED_HOSTS` (по умолчанию `127.0.0.1,localhost`) | без переадресаций и прокси; запрос — до 12 000 знаков строк устава после замены ФИО, ответ — до 600 токенов и 2 МБ; числовые поля проверяются схемой, текст документа отделён маркерами |
 | Хранилище | `api/storage.py` (память, SQLite, Redis) | `MANDAT_API_STORE`; заявка на `case_id` условная: в памяти под блокировкой, в SQLite `INSERT OR IGNORE`, в Redis `SET NX` |
 | Вебхуки | `services/webhooks.py` | HMAC-подпись, окно времени, хранилище повторов обязательно вне demo/dev/test |
 | Ключи | на стенде `var/demo/keys/attestation_ed25519.pem` и `representative_hmac.key` | файлы создаёт только `mandat demo`, права 0600 сразу при создании; ключ HMAC не короче 32 байт. В `pilot` и `prod` ключ подписи — PEM с фразой или HSM, Vault Transit, AWS KMS (`MANDAT_SIGNER`) |
@@ -36,7 +37,7 @@
 | Сценарий | Мера | Тест | Остаточный риск |
 |---|---|---|---|
 | Выбрать `profile=demo` через API в эксплуатации | 403 вне demo/dev/test | `test_profile_*` | — |
-| Отметить в манифесте «устав не ограничивает» | отметке верит только demo | `test_charter_mark_*` | записи согласования юриста нет |
+| Отметить в манифесте «устав не ограничивает» | отметке верит только demo; в `strict` её место занимает утверждённое заключение юриста из реестра ([реестр заключений](CONCLUSIONS.md)) | `test_charter_mark_*` | — |
 | Назваться чужим ФИО при верных ИНН и СНИЛС или подписать МЧД под ФИО, которого нет в ЕГРЮЛ | тождество решают ИНН и СНИЛС, расхождение ФИО после приведения к одному виду — разбор с находкой, где названы оба ФИО (R-ID-003, R-EIO-001, R-EIO-005, R-SUB-009) | `test_applicant_under_another_name_with_the_same_ids_goes_to_review`, `test_another_name_with_the_same_ids_is_never_confirmed` | — |
 | Поставить в МЧД код, который противоречит её содержимому (`ТипПред` не того вида, `ВидДовер = 2` без родителя и без `Безотзыв`) | вид представителя берётся из элемента, противоречие — разбор (R-FMT-001) | `test_representative_type_that_contradicts_the_element_goes_to_review`, `test_poa_kind_2_without_a_parent_or_an_irrevocable_block_goes_to_review` | таблица кодов `ТипПред` — по порядку элементов в XSD, официальное описание сверяет владелец формата |
 | Отметить «передоверитель — юрлицо» | отметка не принимается ни в каком профиле, вид берётся из МЧД | `test_subdelegator_kind_*` | — |
@@ -54,7 +55,7 @@
 | Подбор ИНН по токену в удостоверении | HMAC на ключе издателя | `test_representative_inn_is_not_a_plain_hash` | правовое основание токена не согласовано |
 | Удостоверение с чужим ключом, просроченное или из demo | `validate_attestation` | `tests/test_attestation_validation.py` | на стенде ключ подписи лежит файлом; в пилоте его держит HSM или KMS банка |
 | Повтор или подделка вебхука | HMAC, окно времени, хранилище повторов | `tests/test_webhooks.py` | разные события с одинаковым телом неразличимы |
-| Инструкция внутри документа для модели | маркеры данных, факт модели без дословной цитаты не засчитывается | `test_llm_and_webhook_*` | качество модели не оценивалось |
+| Инструкция внутри документа для модели | маркеры данных, факт модели без дословной цитаты не засчитывается, сверка вида и суммы отбрасывает факт, которого цитата не выражает | `test_llm_and_webhook_*` | качество модели замерено на наборе v2 с командами в тексте устава ([замер](ADVISORY_MODELS.md#замер-v2-81-устав-и-сверка-вида-и-суммы)); на уставах банка его повторяет пилот |
 
 ## Кто за что отвечает
 
