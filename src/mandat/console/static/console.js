@@ -86,9 +86,14 @@
     unparsed_restriction: "ограничение без порога",
   };
   // Пояснение простыми словами к возражениям, текст которых написан для юриста, а не для жюри и операциониста.
-  const GLOSS = {
-    "R-CHR-002": "Устав приложен, но правила не нашли в нём знакомых ограничений — и не берутся утверждать, что их нет. Решение за юристом. В строгом профиле прочитанный юристом устав закрывает заключение из реестра (вкладка «Юрист»).",
-  };
+  // Ключ — начало текста находки: у одного правила бывают разные находки, пояснение подходит только своей.
+  const GLOSS = [
+    [/^(Шаблоны не классифицировали устав|Найдены положения)/, "Правила прочитали устав шаблонами, но не могут утверждать, что других ограничений в нём нет. Решение за юристом. В строгом профиле прочитанный юристом устав закрывает заключение из реестра (вкладка «Юрист»)."],
+  ];
+  function gloss(text) {
+    const found = GLOSS.find(([pattern]) => pattern.test(String(text || "")));
+    return found ? found[1] : "";
+  }
   // Первая строка демо-кейсов: по кейсу на каждый из четырёх ответов.
   const FEATURED = ["14_old_director_charter_cleared", "07_revoked", "09_charter_limit", "08_registry_unavailable"];
   // Короткие названия для карточек, где полное название — описание теста; полное остаётся в подсказке.
@@ -492,10 +497,12 @@
   // Вторая фаза: пояснение консультанта догружается после карточки вердикта.
   async function explainLater(target, caseId) {
     const card = el("article", "card");
-    card.append(el("h2", "section-title", "Почему так — пояснение консультанта"), el("p", "pending", "Собираем пояснение из фактов отчёта…"));
+    const model = !!(state.session && state.session.model.enabled);
+    card.append(el("h2", "section-title", "Почему так — пояснение консультанта"), el("p", "pending", model
+      ? "Собираем пояснение; модель тем временем читает строки устава — это займёт несколько секунд…"
+      : "Собираем пояснение из фактов отчёта…"));
     const verdictCard = target.firstElementChild;
     verdictCard.after(card);
-    const model = !!(state.session && state.session.model.enabled);
     const reply = await call("POST", "/console/api/consult", { case_id: caseId, use_model: model });
     clear(card).append(el("h2", "section-title", "Почему так — пояснение консультанта"));
     if (!reply.ok) {
@@ -566,7 +573,7 @@
       const reason = el("div", "reason");
       const label = el("span", "reason-label", d.objection_label || "Главная причина");
       reason.append(label, el("p", "", d.objection_text));
-      if (GLOSS[d.objection_rule]) reason.append(el("span", "gloss", GLOSS[d.objection_rule]));
+      if (gloss(d.objection_text)) reason.append(el("span", "gloss", gloss(d.objection_text)));
       if (d.objection_rule) reason.append(el("span", "fine", "Правило " + d.objection_rule));
       body.append(reason);
     }
