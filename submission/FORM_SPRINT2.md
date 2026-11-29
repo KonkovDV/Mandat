@@ -39,7 +39,7 @@
 | Поле формы | Ссылка в форме |
 |---|---|
 | Ссылка на презентацию: облачный диск с файлом .pptx или .pdf | https://github.com/KonkovDV/Mandat/blob/main/submission/slides/Mandat_VTB.pdf — PDF со встроенными шрифтами. Копия: https://konkovdv.github.io/Mandat/materials/Mandat_VTB.pdf |
-| Ссылка на развёрнутое демо или видео-демо | https://konkovdv.github.io/Mandat — страница проекта, где захват по шагам и проверка удостоверения работают прямо в браузере; видео-демо — https://konkovdv.github.io/Mandat/materials/Mandat_demo.mp4 |
+| Ссылка на развёрнутое демо или видео-демо | https://konkovdv.github.io/Mandat — страница проекта: на первом экране кнопка «Живой стенд» (консоль сотрудника без входа, данные вымышлены: https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/), захват по шагам и проверка удостоверения работают прямо в браузере; видео-демо — https://konkovdv.github.io/Mandat/materials/Mandat_demo.mp4 |
 | Ссылка на исходный код | https://github.com/KonkovDV/Mandat — подписанный релиз 0.4.0: https://github.com/KonkovDV/Mandat/releases/tag/v0.4.0 |
 | Ссылка на облачный диск с артефактами аналитики | https://github.com/KonkovDV/Mandat/tree/main/submission/analytics/out — описание проекта, финансовая модель (XLSX и пояснения), оценка рынка, план внедрения и развития, всё одним PDF |
 
