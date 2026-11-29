@@ -198,7 +198,7 @@
         <button type="button" id="ev-pasted" aria-pressed="false">Свои кейсы, JSON</button>
       </div>
       <div id="ev-demo-pane" class="cases-check"></div>
-      <p id="ev-corpus-pane" class="note" hidden>Синтетический генератор строит по одному кейсу на каждый вид дефекта документов — до 50 кейсов; ожидаемый вердикт задаёт генератор.</p>
+      <p id="ev-corpus-pane" class="note" hidden>Синтетический генератор строит по одному кейсу на каждый вид дефекта документов — до 50 кейсов; ожидаемый вердикт задаёт генератор. В таблице — коды дефектов: например, revoked — отменённая МЧД, xml_bomb — XML-бомба вместо документа.</p>
       <div id="ev-pasted-pane" class="row" hidden><label for="ev-json">Массив манифестов API с полем expected_verdict, до 50 кейсов</label><textarea id="ev-json" rows="6" placeholder='[{"case_id": "мой-кейс", "expected_verdict": "needs_review", "organization": {…}, "documents": […]}]'></textarea></div>
       <div class="form-actions"><button class="btn primary" type="button" id="eval-go">Запустить прогон</button></div>
     </div>

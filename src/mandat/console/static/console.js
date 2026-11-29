@@ -1284,8 +1284,10 @@
       const row = el("tr");
       const mark = el("td");
       mark.append(tag(r.expected === r.predicted ? "ok" : "review", r.expected === r.predicted ? "совпало" : "расхождение"));
-      const name = state.demo.some((c) => c.name === r.case) ? demoTitle(r.case) : r.case;
-      row.append(el("td", "", name), el("td", "", verdictWord(r.expected, r.expected_label)), el("td", "", r.predicted === "error" ? r.predicted_label : verdictWord(r.predicted, r.predicted_label)), mark);
+      const demo = state.demo.some((c) => c.name === r.case);
+      const predicted = el("td");
+      predicted.append(r.predicted === "error" ? tag("gap", r.predicted_label) : tag((VERDICT[r.predicted] || VERDICT.insufficient_data).cls, verdictWord(r.predicted, r.predicted_label).toLowerCase()));
+      row.append(el("td", demo ? "" : "code", demo ? demoTitle(r.case) : r.case), el("td", "", verdictWord(r.expected, r.expected_label)), predicted, mark);
       table.append(row);
     });
     wrap.append(table);
