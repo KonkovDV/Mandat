@@ -155,6 +155,7 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
         code = holder.get(rep_attr)
         if code not in spec["enums"]["representative_type"]:
             gaps.append(f"representative_type.{index}" + ("" if code is None else ".value"))
+    conflicts = _code_conflicts(root, spec, paths, values, holder_path, rep_attr)
     subdelegator_kind = None
     if transfer:
         sub_spec = spec["transfer"]
@@ -277,6 +278,7 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
         policy_gaps=tuple(policy),
         subdelegator_kind=subdelegator_kind,
         co_signers=tuple(co_signers),
+        code_conflicts=tuple(conflicts),
     )
 
 
@@ -334,6 +336,37 @@ def _read_signers(
         inn, snils, position = found.get("inn"), found.get("snils"), found.get("position")
         rest.append(Person(full_name=_fio(found), inn=inn, snils=snils, position=position))
     return rest, gaps
+
+
+def _code_conflicts(
+    root: Element,
+    spec: dict[str, Any],
+    paths: dict[str, Any],
+    values: dict[str, str | None],
+    holder_path: str,
+    rep_attr: str,
+) -> list[str]:
+    """Коды, которые противоречат самому документу. Разбор от них не меняется, но «подтверждено» они не дают.
+
+    ``ТипПред`` сверяется с элементом внутри ``Пред`` по таблице ``representative_type_codes`` файла соответствия.
+    ``ВидДовер = 2`` без номера родительской МЧД и без блока ``Безотзыв`` противоречит документу при любом
+    прочтении кода: и как «в порядке передоверия», и как «безотзывная».
+    """
+    out: list[str] = []
+    codes: dict[str, str] = spec.get("representative_type_codes") or {}
+    tags = set(spec["representative_kinds"])
+    for index, holder in enumerate(root.findall(holder_path), start=1):
+        code = holder.get(rep_attr) or ""
+        found = [child.tag for pred in holder for child in pred if child.tag in tags]
+        expected = codes.get(code)
+        if expected and len(found) == 1 and found[0] != expected:
+            out.append(f"у представителя {index} ТипПред={code} (это {expected}), а сведения о нём — {found[0]}")
+    irrevocable = paths.get("irrevocable_subdelegation")
+    irrevocable_paths = [irrevocable] if isinstance(irrevocable, str) else list(irrevocable or [])
+    has_irrevocable = any(root.find(path.rsplit("/@", 1)[0]) is not None for path in irrevocable_paths)
+    if values.get("kind") == "2" and not values.get("parent_number") and not has_irrevocable:
+        out.append("ВидДовер=2, но нет ни номера родительской доверенности, ни сведений о безотзывной доверенности")
+    return out
 
 
 def _representative_kind(node: Element, kinds: dict[str, str]) -> str:

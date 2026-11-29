@@ -176,6 +176,8 @@ class PowerOfAttorney:
     notary_reg_number: str | None = None
     policy_gaps: tuple[str, ...] = ()  # по схеме поле необязательно, но без него проверку не провести
     subdelegator_kind: str | None = None  # вид передоверителя по самой МЧД (ветвь Передов), иначе None
+    # Коды, которые противоречат содержимому МЧД (ТипПред и элемент представителя, ВидДовер): текст для разбора.
+    code_conflicts: tuple[str, ...] = ()
     # Ещё лица, действующие без доверенности (ЛицоБезДов повторяется, XSD: maxOccurs=unbounded): МЧД подписывает
     # каждое из них. Первое лицо — ``signer``, ссылки на узлы всех лиц — ``signer.1``, ``signer.2``…
     co_signers: tuple[Person, ...] = ()

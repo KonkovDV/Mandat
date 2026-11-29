@@ -246,6 +246,19 @@ def fmt_parsed(ctx: RuleContext) -> list[Finding]:
         for poa in ctx.case.poas
         if any(q == "signer.position" or re.fullmatch(r"signer\.\d+\.position", q) for q in poa.format_questions)
     ]
+    # Код в МЧД противоречит её содержимому: разбор идёт по содержимому, но какой признак верен, решает сотрудник.
+    questions += [
+        ctx.emit(
+            "R-FMT-001",
+            E.NEEDS_REVIEW,
+            f"МЧД {poa.number}: признаки противоречат содержимому документа — "
+            + "; ".join(poa.code_conflicts)
+            + ". Какой признак верен, решает сотрудник, до этого — разбор",
+            [poa.ref("document")],
+        )
+        for poa in ctx.case.poas
+        if poa.code_conflicts
+    ]
     if out:
         return out + questions
     return _format_supports(ctx) + questions
