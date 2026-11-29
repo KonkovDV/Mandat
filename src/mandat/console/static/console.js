@@ -404,6 +404,8 @@
       if (on) button.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+    // Заголовок вкладки браузера называет раздел: в списке вкладок видно, где открыта консоль.
+    document.title = $("#tab-" + name).textContent + " — Мандат, консоль стенда";
     if (name === "review") { loadQueue(); loadRegistry(); }
   }
   TABS.forEach((tab, index) => {
