@@ -249,7 +249,7 @@ def test_conclusion_replaces_the_heuristic_reading_of_the_same_charter_version(a
     report = _strict(case, approvals, [_conclusion(case)])
     assert report.verdict.value == "confirmed"
     ((_, _, message),) = _charter(report)
-    assert "Шаблоны нашли в тексте: approval_threshold; вывод юриста по ним — в заключении" in message
+    assert "Шаблоны нашли в тексте: порог одобрения сделки; вывод юриста по ним — в заключении" in message
 
 
 def test_conclusion_of_another_organization_is_ignored(approvals):

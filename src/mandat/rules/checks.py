@@ -2062,6 +2062,14 @@ def charter_limits(ctx: RuleContext) -> list[Finding]:
     return out
 
 
+# Виды положений устава — словами для сотрудника, а не идентификаторами разбора.
+_CHARTER_KIND_RU = {
+    "approval_threshold": "порог одобрения сделки",
+    "joint_signature": "совместная подпись",
+    "large_deal_approval": "одобрение крупной сделки",
+}
+
+
 @rule("R-CHR-002")
 def charter_info(ctx: RuleContext) -> list[Finding]:
     """Отметка ``charter_disposition`` приходит из манифеста клиента; заключение юриста — из реестра банка.
@@ -2103,7 +2111,7 @@ def _applied_conclusions(ctx: RuleContext, found: registry.Match) -> list[Findin
     """Устав закрыт заключением: справка о каждом применённом, расхождение выводов — на разбор."""
     doc = ctx.case.charter
     refs = [EvidenceRef(doc.doc_id, doc.sha256, "text")] if doc is not None else []
-    kinds = ", ".join(sorted({f.kind for f in ctx.heuristic_facts}))
+    kinds = ", ".join(sorted({_CHARTER_KIND_RU.get(f.kind, f.kind) for f in ctx.heuristic_facts}))
     code = ctx.case.operation.code
     out = [
         ctx.emit("R-CHR-002", E.INFO, registry.applied_message(item, code, kinds), [registry.ref(item), *refs])
@@ -2189,7 +2197,7 @@ def _charter_info(ctx: RuleContext, *, cleared: bool) -> list[Finding]:
                 [ref],
             )
         ]
-    kinds = ", ".join(sorted({f.kind for f in ctx.charter_facts}))
+    kinds = ", ".join(sorted({_CHARTER_KIND_RU.get(f.kind, f.kind) for f in ctx.charter_facts}))
     # Найденный фрагмент не доказывает, что остальной устав прочитан. Для обязательного устава
     # и для высокого риска это «на разбор», а не справка. Отметка demo «ограничений нет» (cleared)
     # по-прежнему справка: у неё нет согласующего вне стенда.
