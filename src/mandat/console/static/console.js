@@ -188,6 +188,14 @@
       button.removeAttribute("aria-busy");
     }
   }
+  // Таблица, которая на узком экране прокручивается вбок: область доступна с клавиатуры и названа для диктора.
+  function scrollBox(label) {
+    const box = el("div", "scroll");
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", label);
+    return box;
+  }
   // Новый результат — в поле зрения: на телефоне он иначе остаётся ниже формы.
   function reveal(node) {
     if (!node) return;
@@ -511,6 +519,14 @@
     if (!box.firstChild) box.append(el("h2", "section-title", "Проверено в этой сессии"));
     const row = el("div", "item");
     row.append(tag((VERDICT[item.verdict] || VERDICT.insufficient_data).cls, verdictWord(item.verdict, item.verdict_label)), el("span", "", displayTitle(item.title)), el("span", "id", "…" + String(item.case_id).slice(-6)));
+    if (item.report_url) {
+      const link = el("a", "", "Карточка ↗");
+      link.href = item.report_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.title = "Карточка для сотрудника по этому кейсу. Откроется в новой вкладке.";
+      row.append(link);
+    }
     box.firstChild.after(row);
   }
   function checklist(checks) {
@@ -536,7 +552,7 @@
   function renderReport(target, d, panel) {
     const v = VERDICT[d.verdict] || VERDICT.insufficient_data;
     const card = el("article", "card verdict " + v.cls);
-    card.dataset.summary = JSON.stringify({ verdict: d.verdict, verdict_label: d.verdict_label, title: d.title, case_id: d.case_id });
+    card.dataset.summary = JSON.stringify({ verdict: d.verdict, verdict_label: d.verdict_label, title: d.title, case_id: d.case_id, report_url: d.report_url });
     const body = el("div", "body");
     const heading = el("h2", "label-big", verdictWord(d.verdict, d.verdict_label));
     heading.tabIndex = -1;
@@ -866,7 +882,7 @@
     const box = clear($("#gate-result"));
     const ok = d.rejected === d.planted && d.honest_passed === d.honest;
     box.append(el("p", "label-big " + (ok ? "ok" : "no"), soft(d.label)));
-    const wrap = el("div", "scroll");
+    const wrap = scrollBox("Таблица — на телефоне прокручивается вбок");
     const table = el("table");
     const head = el("tr");
     ["Что проверяет", "Ответ модели", "Ловушка или честный", "Итог"].forEach((h) => head.append(el("th", "", h)));
@@ -1275,7 +1291,7 @@
     target.append(tiles);
     const card = el("article", "card");
     card.append(el("h2", "section-title", "Ложных «подтверждено»: " + d.false_confirmed));
-    const wrap = el("div", "scroll");
+    const wrap = scrollBox("Таблица — на телефоне прокручивается вбок");
     const table = el("table");
     const head = el("tr");
     ["Кейс", "Ожидалось", "Ответ движка", ""].forEach((h) => head.append(el("th", "", h)));
