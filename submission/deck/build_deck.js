@@ -97,29 +97,46 @@ const ruNum = (n) => (Math.abs(n) < 10000 ? String(n) : n.toLocaleString("ru-RU"
 const FUZZ_TXT = ruNum(FUZZ);
 
 // ---------- ИИ (слайд 17): числа замера моделей — из docs/ADVISORY_MODELS.md, «на разбор» корпуса — из evidence.json ----------
-// Таблица открытых моделей (OpenRouter) даёт «ноль ложных фактов у всех открытых моделей», таблица стенда в Yandex Cloud —
-// карточку модели стенда: найденные ограничения устава, лишние факты и медиану ответа.
+// Набор v2 (81 устав): открытые модели через OpenRouter и российские модели на своей видеокарте. Из таблиц берутся
+// верные, лишние и пропущенные факты и то, сколько неверных и верных фактов отбросила сверка вида и суммы; модель для
+// контура — российская модель без лишних фактов, которая нашла больше всех. Стенд — модель из раздела «Выбор» и её
+// строка замера v1. Сборка останавливается, если таблицы перестали подтверждать слова слайда.
 const ADVISORY = (() => {
   const text = fs.readFileSync(path.join(ROOT, "docs", "ADVISORY_MODELS.md"), "utf8");
-  const section = (title) => text.split(/^## /m).find((s) => s.startsWith(`${title}\n`)) ?? "";
+  const parts = text.split(/^## /m);
+  const section = (title) => parts.find((s) => s.startsWith(`${title}\n`)) ?? "";
+  const sectionStarting = (prefix) => parts.find((s) => s.startsWith(prefix)) ?? "";
   const rows = (body) => [...body.matchAll(/^\| `([^`]+)`[^|]*\| (\d+) \/ (\d+) \/ (\d+) \|(.*)$/gm)];
   const charter = text.match(/(\d+) из (\d+) вердиктов «на разбор» вызваны правилом R-CHR-002/);
-  const limits = text.match(/(\d+) ограничений, четыре фрагмента без ограничений/);
+  const sets = text.match(/Набор v1 — (\d+) фрагментов уставов и (\d+) ограничений; набор v2 — (\d+) устав\S* и (\d+) ограничений/);
   const stand = section("Выбор").match(/Стенд работает на `([^`]+)`/);
-  const open = rows(section("Открытые модели через OpenRouter"));
   const yandex = rows(section("Стенд в Yandex Cloud: YandexGPT Pro 5.1"));
-  if (!charter || !limits || !stand || !open.length || !yandex.length) throw new Error("docs/ADVISORY_MODELS.md: не найдены числа замера для слайда 17");
+  const v2 = [...rows(section("Замер v2: 81 устав и сверка вида и суммы")), ...rows(sectionStarting("Российская открытая модель в контуре"))].map((r) => {
+    const check = r[5].match(/^\s*[\d,]+ % \| (\d+) \/ (\d+) \|/);
+    return { model: r[1], tp: Number(r[2]), fp: Number(r[3]), fn: Number(r[4]), caught: check ? Number(check[1]) : null, lost: check ? Number(check[2]) : null };
+  });
+  if (!charter || !sets || !stand || !yandex.length || v2.length < 2 || v2.some((m) => m.caught === null)) throw new Error("docs/ADVISORY_MODELS.md: не найдены числа замера для слайда 17");
+  const [v1Rows, v1Limits, v2Rows, v2Limits] = sets.slice(1).map(Number);
   const review = N.expected.needs_review;
   if (Number(charter[2]) !== review) throw new Error(`docs/ADVISORY_MODELS.md: «на разбор» ${charter[2]}, а в evidence.json ${review}`);
   if (!stand[1].endsWith("/yandexgpt-5.1/latest")) throw new Error(`слайд 17 называет YandexGPT Pro 5.1, а стенд работает на ${stand[1]}`);
-  if (open.some((r) => r[3] !== "0")) throw new Error("docs/ADVISORY_MODELS.md: у открытой модели в замере есть лишние факты, слайд 17 говорит «ноль»");
+  const bad = v2.find((m) => m.tp + m.fn !== v2Limits);
+  if (bad) throw new Error(`docs/ADVISORY_MODELS.md: у ${bad.model} верно + пропущено = ${bad.tp + bad.fn}, а ограничений в наборе v2 ${v2Limits}`);
+  if (v2.some((m) => m.lost !== 0)) throw new Error("docs/ADVISORY_MODELS.md: сверка отбросила верный факт, слайд 17 говорит «верных — 0»");
+  if (v2.some((m) => m.fp > 1)) throw new Error("docs/ADVISORY_MODELS.md: у модели больше одного лишнего факта, слайд 17 говорит «не больше одного»");
+  const onprem = v2.filter((m) => m.model.startsWith("t-tech/") && m.fp === 0).sort((a, b) => b.tp - a.tp);
+  if (!onprem.length) throw new Error("docs/ADVISORY_MODELS.md: нет российской модели без лишних фактов на наборе v2, слайд 17 её называет");
+  const best = onprem[0];
   const own = yandex.find((r) => stand[1].endsWith(`/${r[1]}`));
   const median = own && own[5].match(/\| (\d+,\d+) \|\s*$/);
   if (!own || !median) throw new Error(`docs/ADVISORY_MODELS.md: в таблице стенда нет строки ${stand[1]} с медианой ответа`);
-  if (own[3] !== "0" || !own[5].startsWith(" 0 |")) throw new Error("docs/ADVISORY_MODELS.md: у модели стенда есть лишние факты, слайд 17 говорит «0 лишних фактов»");
-  const total = Number(own[2]) + Number(own[4]);
-  if (total !== Number(limits[1])) throw new Error(`docs/ADVISORY_MODELS.md: у модели стенда верно + пропущено = ${total}, а ограничений в эталоне ${limits[1]}`);
-  return { byCharter: Number(charter[1]), review, models: open.length, found: Number(own[2]), total, median: median[1] };
+  if (Number(own[2]) + Number(own[4]) !== v1Limits) throw new Error(`docs/ADVISORY_MODELS.md: у модели стенда верно + пропущено ≠ ${v1Limits} ограничениям набора v1`);
+  return {
+    byCharter: Number(charter[1]), review, models: v2.length, caught: v2.reduce((a, m) => a + m.caught, 0), v1Rows, v2Rows,
+    // Короткое имя («T‑pro») — с неразрывным дефисом: на слайде оно не рвётся на «T-» и «pro».
+    best: { name: best.model.split("/")[1], short: best.model.split("/")[1].split("-it-")[0].replace("-", "\u2011"), tp: best.tp, total: v2Limits, fp: best.fp },
+    stand: { found: Number(own[2]), total: v1Limits, fp: Number(own[3]), median: median[1] },
+  };
 })();
 const MODELS_WORD = { 3: "трёх", 4: "четырёх", 5: "пяти", 6: "шести", 7: "семи" }[ADVISORY.models] ?? String(ADVISORY.models);
 
@@ -534,8 +551,8 @@ const TERMINAL = {
     const cols = [
       ["ПРОБЛЕМА", "TriangleAlert", AVG_Q3, `теряет компания на одной операции без согласия. А право подписи банк сверяет вручную, по трём источникам`, null],
       ["РЕШЕНИЕ", "Scale", "4 ответа", "на вопрос, может ли этот человек провести эту операцию компании сегодня. К каждому приложены норма и поле документа", null],
-      ["КАЧЕСТВО", "BadgeCheck", `${N.falseConfirmed} из ${N.negatives}`, `ложных «да» на кейсах-ловушках ${N.negativeTypes} видов. Граница 95%: ${N.fcUpper} по кейсам, ${N.fcUpperByType} по видам. ${TESTS} проходят`, null],
-      ["ЗАПРОС", "Rocket", "6 недель", `теневого пилота на праве подписи платежей по МЧД. В базовом сценарии затраты ВТБ возвращаются за ${PAYBACK}`, 1],
+      ["КАЧЕСТВО", "BadgeCheck", `${N.falseConfirmed} из ${N.negatives}`, `ложных «да» на ловушках ${N.negativeTypes} видов; граница 95% — ${N.fcUpper} по кейсам и ${N.fcUpperByType} по видам`, null],
+      ["ЗАПРОС", "Rocket", "6 недель", `теневого пилота на подписи платежей по МЧД. В базовом сценарии затраты окупаются за ${PAYBACK}`, 1],
     ];
     const more = [[`подробнее: слайды ${P.task}–${P.now}`, P.task], [`подробнее: слайды ${P.insight}–${P.showcase}`, P.insight], [`подробнее: слайд ${P.quality} и A3`, P.quality], [`подробнее: слайды ${P.effect}–${P.pilot}`, P.effect]];
     const cw = (W - 3 * GAP) / 4, ch = 3.85;
@@ -1182,12 +1199,12 @@ const TERMINAL = {
 
   // ---------- 17. ИИ под контролем: три вопроса трека об ИИ ----------
   {
-    const s = slide("Контент", "Питч", "ИИ ПОД КОНТРОЛЕМ", `Модель разбирает текст устава, а вердикт выносят правила: у ${MODELS_WORD} открытых моделей ноль ложных фактов`,
-      `Замер моделей на фрагментах уставов и демо-кейсах — docs/ADVISORY_MODELS.md; корпус — прогон ${N.asOf}. Принципы — Кодекс этики в сфере ИИ на финансовом рынке (Банк России, № ИН-016-13/91 от 09.07.2025) и 243-ФЗ, ст. 5 и 13; риски модели — по OWASP Top 10 for LLM Applications 2025`);
+    const s = slide("Контент", "Питч", "ИИ ПОД КОНТРОЛЕМ", `Модель разбирает устав, а решают правила: российская открытая ${ADVISORY.best.name} без внешних API нашла ${ADVISORY.best.tp} из ${ADVISORY.best.total} ограничений`,
+      `Замер — docs/ADVISORY_MODELS.md: v1 — ${ADVISORY.v1Rows} фрагментов уставов, v2 — ${ADVISORY.v2Rows} устав и 14 демо-кейсов; стенд — YandexGPT Pro 5.1, на v1 ${ADVISORY.stand.found} из ${ADVISORY.stand.total}; корпус — прогон ${N.asOf}. Кодекс этики в сфере ИИ на финансовом рынке (Банк России, № ИН-016-13/91 от 09.07.2025), 243-ФЗ, ст. 5 и 13; риски — OWASP Top 10 for LLM 2025`);
     const flow = [
       ["FileText", "Устав", "только строки о полномочиях"],
       ["Cpu", "Модель", "предлагает факт с дословной цитатой"],
-      ["Filter", "Шлюз цитат", "нет цитаты в уставе — нет факта"],
+      ["Filter", "Шлюз и сверка", "цитата не из устава или не о том — нет факта"],
       ["Gavel", RULES, "с нормой закона выносят вердикт"],
       ["UserCheck", "Человек", "решает спорное; клиент вправе оспорить ответ"],
     ];
@@ -1219,8 +1236,8 @@ const TERMINAL = {
     const answers = [
       ["Eye", "Что улучшает", `${ADVISORY.byCharter} из ${ADVISORY.review}`, "вердиктов «на разбор» в корпусе дало правило R‑CHR‑002 «шаблоны не классифицировали устав». Модель читает этот текст: порог одобрения, совместная подпись, крупная сделка"],
       ["Fingerprint", "На каких данных", "строки устава", `только предложения о полномочиях и факты отчёта. ФИО, ИНН, паспорт и реквизиты заменены метками до отправки — пример на слайде ${P.data}`],
-      ["ShieldCheck", "Контроль качества", "0 ложных фактов", `у ${MODELS_WORD} открытых моделей и модели стенда. Шлюз отбрасывает факт без дословной цитаты, фильтр — фразу пояснения без опоры на факт отчёта. Тест следит, что вердикт модель не меняет`],
-      ["Cpu", "Модель стенда", "YandexGPT Pro 5.1", `российская модель в Yandex Cloud: ${ADVISORY.found} из ${ADVISORY.total} ограничений устава, 0 лишних фактов, медиана ответа ${ADVISORY.median} с. В пилоте банк ставит у себя открытую Mistral Small 3.2. Без модели продукт работает полностью`],
+      ["ShieldCheck", "Контроль качества", `${ADVISORY.caught} / 0`, `неверных и верных фактов отбросила сверка вида и суммы у ${MODELS_WORD} моделей, набор v2. Лишних — не больше одного на модель: это ловушка, у ${ADVISORY.best.short} — ни одного. Вердикт модель не меняет, следит тест`],
+      ["Cpu", "Модель для контура", ADVISORY.best.name, `российская, открытые веса: на своей видеокарте, без внешних API — ${ADVISORY.best.tp} из ${ADVISORY.best.total} ограничений v2, лишних фактов ${ADVISORY.best.fp}. Пояснения и время ответа банк замерит у себя в пилоте`],
     ];
     answers.forEach(([ic, head, fact, t], i) => {
       const x = L + i * (pw + GAP), hl = i === 3;
@@ -1230,7 +1247,7 @@ const TERMINAL = {
       T(s, fact, x + 0.2, py + 0.7, pw - 0.36, 0.44, { size: 18, bold: true, color: hl ? HEX.accent2 : i === 2 ? ST.ok.text : C.accent1, valign: "middle", font: DISPLAY });
       T(s, t, x + 0.2, py + 1.2, pw - 0.38, ph - 1.26, { size: 11, color: hl ? TINT.ice : C.text1 });
     });
-    s.addNotes(`[3:20–3:36] ИИ разбирает текст устава: от него ${ADVISORY.byCharter} из ${ADVISORY.review} разборов. Модель видит только строки о полномочиях, ФИО — метками. Факт без дословной цитаты отбрасывается. На стенде — российская YandexGPT Pro 5.1: ${ADVISORY.found} из ${ADVISORY.total} ограничений, ноль ложных фактов. В пилоте банк ставит открытую модель у себя.`);
+    s.addNotes(`[3:20–3:36] ИИ разбирает устав: от него ${ADVISORY.byCharter} из ${ADVISORY.review} разборов. Модель видит только строки о полномочиях, ФИО — метками. Факт без точной цитаты отбрасывается. Российская открытая ${ADVISORY.best.name.split("-it-")[0]} без внешних API нашла ${ADVISORY.best.tp} из ${ADVISORY.best.total} ограничений без лишних фактов. В пилоте — на видеокарте банка.`);
   }
 
   // ---------- 18. Защита данных: фокус спринта 2 ----------
@@ -1358,7 +1375,7 @@ const TERMINAL = {
     card(s, px, y2, pw, h2, { fill: TINT.blue, line: TINT.blueLine, shadow: false });
     tile(s, px + 0.25, y2 + 0.2, 0.44, "ClipboardCheck", { fill: "FFFFFF" });
     T(s, "Что уточнит пилот", px + 0.82, y2 + 0.2, pw - 1.0, 0.44, { size: 14, bold: true, color: C.text2, valign: "middle" });
-    T(s, `Параметры модели заданы диапазоном: доля клиентов с событием представительства (${shares(EFFECT.eventShare)}%), минуты сотрудника на пакет (${EFFECT.minutesSaved.join(" / ")}) и доля операций без согласия, связанных с полномочиями (${shares(EFFECT.authorityShare)}%): у неё источника нет, поэтому ущерб — сценарий. Хронометраж и разметка инцидентов в первые две недели пилота заменят их фактами банка`, px + 0.25, y2 + 0.72, pw - 0.5, h2 - 0.8, { size: 10.5, color: C.text1 });
+    T(s, `Параметры заданы диапазоном: доля клиентов с событием представительства (${shares(EFFECT.eventShare)}%), минуты на пакет (${EFFECT.minutesSaved.join(" / ")}) и доля операций без согласия, связанных с полномочиями (${shares(EFFECT.authorityShare)}%): источника у неё нет, ущерб — сценарий. Хронометраж и разметка инцидентов в первые две недели пилота заменят их фактами банка`, px + 0.25, y2 + 0.72, pw - 0.5, h2 - 0.8, { size: 10.5, color: C.text1 });
     s.addNotes(`[3:52–4:08] Теперь деньги. «Мандат» обходится банку около ${UNIT.mandat} рублей на проверку, ручная проверка сегодня — около ${UNIT.manual}. Денежный эффект в базовом сценарии — ${Math.round(BANK.effect_cash[i])} миллионов рублей в год, разовые затраты возвращаются за ${PAYBACK}, а за три года рубль затрат приносит ${ROI} рубля чистой отдачи.`);
   }
 
@@ -1882,10 +1899,10 @@ const TERMINAL = {
   const hard = [
     [
       ["Почему не купить у Контура, СБИС или Диадока?", `Они выпускают МЧД и проверяют её статус — это наш вход через порт реестра, одно из ${RULES}. Мы — покрывает ли МЧД эту операцию компании на дату: с ЕГРЮЛ, уставом и передоверием`],
-      ["0 ложных «да» на синтетике — что это доказывает?", `Что правила не сказали «да» ни в одном из ${N.negativeTypes} видов ловушек: 0 из ${N.negatives}, верхняя граница ${N.fcUpper}. На потоке ВТБ ту же метрику даёт пилот — она же стоп-критерий`],
+      ["0 ложных «да» на синтетике — что это доказывает?", `Что правила не сказали «да» ни в одном из ${N.negativeTypes} видов ловушек: 0 из ${N.negatives}, граница 95% — ${N.fcUpper} по кейсам и ${N.fcUpperByType} по видам. На потоке ВТБ ту же метрику даёт пилот — она же стоп-критерий`],
       ["Ложное «подтверждено» — кто платит?", "Перед клиентом — банк (ст. 847 ГК РФ), поставщик перед банком — по договору. Без подписи юриста, источников и СКЗИ строгий профиль «да» не говорит; в пилоте первое ложное «да» его останавливает"],
-      ["Модель выдумает или пропустит ограничение устава?", `Факт без дословной цитаты отбрасывает шлюз, вердикт модель не меняет. Пропуск не даёт «да»: без заключения юриста устав идёт на разбор; ограниченный уставом платёж не подтверждён — ${N.repeat.confirmed_restricted} из ${N.repeat.restricted_payments}`],
-      ["Зачем тогда ИИ?", `Разобрать свободный текст устава: от него ${ADVISORY.byCharter} из ${ADVISORY.review} вердиктов «на разбор» в корпусе. Модель приносит факт с дословной цитатой, вердикт выносят правила; без модели продукт работает полностью`],
+      ["Модель выдумает или пропустит ограничение устава?", `Факт без дословной цитаты отбрасывает шлюз, факт не о том — сверка вида и суммы; вердикт модель не меняет. Пропуск не даёт «да»: без заключения юриста устав идёт на разбор; ограниченный уставом платёж не подтверждён — ${N.repeat.confirmed_restricted} из ${N.repeat.restricted_payments}`],
+      ["Зачем тогда ИИ?", `Разобрать свободный текст устава: от него ${ADVISORY.byCharter} из ${ADVISORY.review} вердиктов «на разбор» в корпусе. Модель приносит факт с дословной цитатой, вердикт выносят правила; без модели вердикты те же, а устав юрист разбирает сам`],
       ["Как это ляжет в АБС и ДБО и за какой срок?", "АБС и ДБО в теневом пилоте не меняются: одна ВМ в тестовом контуре, адаптеры к источникам и СКЗИ — до G1 (≈01.03.2027). После G2 ДБО подключается к готовому допуску по API или AuthZEN"],
       ["Как вы работаете без ЕФРСБ и реестра МЧД?", "На стенде статусы приходят в пакете кейса, отчёт помечен «Режим стенда». В strict реестр, банкротство и КЭП обязательны: нет ответа — «недостаточно данных», не «да». Адаптеры — до G1"],
       ["Почему в демо одно «подтверждено»?", `Демо — набор ловушек: 13 из 14 кейсов с дефектом или сомнением. Главный повод разбора — устав: юрист читает его раз на редакцию, и к человеку идут ${N.repeat.to_human_with} платежей из ${N.repeat.payments} (синтетика)`],

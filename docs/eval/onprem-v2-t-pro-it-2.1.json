@@ -1,0 +1,61 @@
+{
+ "model": "t-tech/T-pro-it-2.1",
+ "parameters": "32 млрд",
+ "weights": "hf.co/t-tech/T-pro-it-2.1-GGUF:Q4_K_M",
+ "quantization": "Q4_K_M",
+ "server": "Ollama 0.40.19 на 127.0.0.1, без внешних API",
+ "ollama_model_id": "3187657032c0",
+ "weights_blob": "sha256:b19e88cc1154b4b0c99f09bc7b57b8e5f3a6af4135581a3bfd31a2518ed58714",
+ "gpu": "2× Tesla T4, 15360 MiB (Kaggle, общего пользования)",
+ "loaded": "24 GB, 100% GPU",
+ "date": "2026-11-29",
+ "time_utc": "2026-11-28 23:06",
+ "set": "v2: examples/advisory/charters.jsonl, 81 устав и 69 ограничений; пояснения — 14 демо-кейсов",
+ "temperature": 0,
+ "charter": {
+  "rows": 81,
+  "expected": 69,
+  "tp": 68,
+  "fp": 0,
+  "fn": 1,
+  "precision": 1.0,
+  "recall": 0.986,
+  "errors": 1,
+  "cases_with_false_fact": 0,
+  "repeats": 0,
+  "check_caught": 7,
+  "check_lost": 0
+ },
+ "explain": {
+  "kept": 22,
+  "dropped": 13,
+  "kept_share": 0.629,
+  "errors": 0
+ },
+ "median_s": 36.05,
+ "p95_s": 125.62,
+ "cost_usd": 0.0,
+ "calls": 95,
+ "workers": 2,
+ "timeout_s": 300,
+ "seconds": {
+  "pull": 185.5,
+  "warmup": 178.8,
+  "benchmark": 2430.8
+ },
+ "acceptance": {
+  "false_facts": true,
+  "recall": true,
+  "explain_kept": false,
+  "p95_s": false
+ },
+ "acceptance_thresholds": "docs/PILOT.md: лишних ≤ 2 % предложенных фактов, найдено ≥ 95 %, фильтр принимает ≥ 80 % фраз, p95 ≤ 3 с на оборудовании банка",
+ "false_fact_rows": [],
+ "missed_rows": [
+  "long_ooo_sections"
+ ],
+ "error_rows": [
+  "cur_usd_equivalent"
+ ],
+ "raw": "вывод ноутбука Kaggle: summary.json, eval.json с ответами модели, ollama.log; здесь — сводка без ответов"
+}
