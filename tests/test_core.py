@@ -192,6 +192,13 @@ def test_confirmed_report_names_the_strongest_objection():
     assert "Сильнейшее возражение" in render(report)
 
 
+def test_confirmed_report_calls_the_signal_a_point_of_attention_not_an_objection():
+    report = run("ok").as_dict()
+    report["verdict"] = "confirmed"
+    page = render(report)
+    assert "На что обратить внимание:" in page and "Сильнейшее возражение" not in page
+
+
 def test_report_is_reproducible_and_fully_sourced():
     a, b = run("ok").as_dict(), run("ok").as_dict()
     assert a["reproducibility_hash"] == b["reproducibility_hash"]

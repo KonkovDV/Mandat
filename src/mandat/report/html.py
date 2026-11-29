@@ -166,6 +166,11 @@ def _icon(verdict: str) -> str:
     )
 
 
+def _objection_label(report: dict[str, Any]) -> str:
+    """При ПОДТВЕРЖДЕНО сигнал — не возражение против вердикта: подпись по смыслу, как в консоли."""
+    return "На что обратить внимание" if report.get("verdict") == "confirmed" else "Сильнейшее возражение"
+
+
 def render(report: dict[str, Any]) -> str:
     verdict = str(report["verdict"])
     verdict_class = verdict if verdict in COLORS else "insufficient_data"
@@ -240,7 +245,7 @@ def render(report: dict[str, Any]) -> str:
 <div class="card"><div class="brand">{_MARK}<span class="muted">Мандат · проверка полномочий · профиль {_e(report["profile"])}</span></div>
 <h1>Кейс {_e(report["case_id"])}</h1>
 <span class="verdict v-{verdict_class}">{_icon(verdict_class)}{_e(report["verdict_label"])}</span>
-<p class="objection"><b>Сильнейшее возражение:</b> {_e(report.get("objection"))}</p>
+<p class="objection"><b>{_objection_label(report)}:</b> {_e(report.get("objection"))}</p>
 <dl class="facts">
 <div><dt>Операция</dt><dd>{_e(op.get("name") or op["code"])} · {_e(_date(op["date"]))} · сумма {_e(_rub(op.get("amount_rub")))}</dd></div>
 <div><dt>Организация</dt><dd>{_e(organization.get("name"))} (ИНН {_e(organization.get("inn"))})</dd></div>
