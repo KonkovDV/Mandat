@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -88,7 +89,7 @@ def test_replay_key_pointing_to_another_users_case_gives_no_report(tmp_path, mon
     own = build("ok", seed=34).inline_manifest()
     canonical = json.dumps({"manifest": own, "profile": None, "replace": False}, sort_keys=True, ensure_ascii=False)
     fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    with sqlite3.connect(db) as con:
+    with contextlib.closing(sqlite3.connect(db)) as con, con:
         con.execute(
             "INSERT OR REPLACE INTO idem (owner, key, case_id, fp, at) VALUES ('mallory', 'k-9', ?, ?, ?)",
             (case_id, fingerprint, time.time()),
