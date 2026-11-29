@@ -18,6 +18,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -74,6 +75,9 @@ jobs:
           python -m pip freeze --exclude-editable > "$RUNNER_TEMP/env.txt"
           "$RUNNER_TEMP"/tools/bin/pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/env.txt"
           "$RUNNER_TEMP"/tools/bin/pip-audit --require-hashes --disable-pip -r requirements/runtime.lock
+          # Окружение сборки и подписи релиза и необязательные extras операторов — те же правила, что у рантайма.
+          "$RUNNER_TEMP"/tools/bin/pip-audit --require-hashes --disable-pip -r requirements/tools.lock
+          "$RUNNER_TEMP"/tools/bin/pip-audit --require-hashes --disable-pip -r requirements/extras.lock
       - name: smoke load (API under 4 parallel clients, journal intact)
         if: matrix.python == '3.12'
         run: python tools/load/run_load.py --smoke
@@ -88,6 +92,7 @@ jobs:
   # Тесты хранилищ и CAS разбора на настоящем Redis, а не на fakeredis. Образ закреплён по digest.
   redis:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     services:
@@ -145,6 +150,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -182,6 +188,7 @@ jobs:
   # Это smoke-проверка конфигурации, а не подтверждение готовности к пилоту.
   compose-pilot:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -233,6 +240,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, docker]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
