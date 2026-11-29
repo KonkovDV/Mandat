@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -18,7 +18,14 @@ from mandat.domain.graph import AuthorityChain, build_chain
 from mandat.domain.model import Case, EvidenceRef, Finding, PowerOfAttorney
 from mandat.domain.verdict import CHECK_LABEL_RU, VERDICT_LABEL_RU, LegalEffect, Verdict, fold, get_profile
 from mandat.domain.verdict_oracle import oracle_verdict
-from mandat.ports import FixtureBankruptcy, FixtureNotaryRegistry, FixtureRegistry, NotConnectedSignature, Ports
+from mandat.ports import (
+    FixtureBankruptcy,
+    FixtureEgrul,
+    FixtureNotaryRegistry,
+    FixtureRegistry,
+    NotConnectedSignature,
+    Ports,
+)
 from mandat.rules.approvals import Approvals, effective_pack
 from mandat.rules.checks import RuleContext, run_rules
 from mandat.rules.classifier import Classifier, default_classifier
@@ -164,7 +171,10 @@ def stand_notes(
         notes.append("КЭП не проверялась: СКЗИ не подключены. Подпись Ed25519 — не ГОСТ и не внешний контроль W3C")
     if notary_answered and getattr(ports.notary, "is_stub", False):
         notes.append("Реестр нотариальных действий — заглушка: ответ взят из пакета кейса, а не из ЕИС нотариата")
-    notes.append("ЕГРЮЛ — сведения из пакета кейса в нормализованном JSON, а не ответ ФНС")
+    if ports.egrul is None or isinstance(ports.egrul, FixtureEgrul):
+        notes.append("ЕГРЮЛ — сведения из пакета кейса в нормализованном JSON, а не ответ ФНС")
+    elif getattr(ports.egrul, "is_stub", False):
+        notes.append("ЕГРЮЛ не подключён: выписки нет, руководитель по ЕГРЮЛ не подтверждается")
     if catalog.synthetic_codes or classifier.synthetic:
         notes.append("Коды полномочий синтетические (SYN-…), а не коды классификатора из ЕСНСИ")
     return notes
@@ -176,6 +186,7 @@ def default_ports(case: Case) -> Ports:
         signature=NotConnectedSignature(),
         bankruptcy=FixtureBankruptcy(case.bankruptcy),
         notary=FixtureNotaryRegistry(case.notary_registry),
+        egrul=FixtureEgrul(case.egrul),
     )
 
 
@@ -279,6 +290,11 @@ def verify_case(
     pack, approval_notes = effective_pack(pack or default_pack(), now or datetime.now(UTC), approvals, catalog.sha256)
     classifier = classifier or default_classifier()
     ports = ports or default_ports(case)
+    if ports.egrul is not None:
+        # Выписку даёт порт ЕГРЮЛ: адаптер банка в пилоте, на стенде — выписка из пакета кейса.
+        snapshot = ports.egrul.snapshot(case.organization.inn, case.operation.on_date)
+        if snapshot is not case.egrul:
+            case = replace(case, egrul=snapshot)
     chain = build_chain(case, max_links=int(pack.get("R-SUB-008").param("max_chain_links")))
     ctx = RuleContext(
         case=case,

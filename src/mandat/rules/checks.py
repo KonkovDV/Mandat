@@ -25,7 +25,15 @@ from mandat.domain.identifiers import (
     ogrn_valid,
     snils_valid,
 )
-from mandat.domain.model import Case, EvidenceRef, ExecutiveRecord, Finding, PowerOfAttorney, Subdelegation
+from mandat.domain.model import (
+    Case,
+    EgrulSnapshot,
+    EvidenceRef,
+    ExecutiveRecord,
+    Finding,
+    PowerOfAttorney,
+    Subdelegation,
+)
 from mandat.domain.verdict import LegalEffect
 from mandat.intake.charter import CandidateFact, extract_charter_facts
 from mandat.ports import (
@@ -871,7 +879,7 @@ def eio_signed_root(ctx: RuleContext) -> list[Finding]:
     signed = {id(rec) for _, rec in matched}
     others = [rec for rec in records if id(rec) not in signed and not any(rec.person.same_as(p) for p in root.signers)]
     if others:
-        # Абз. 3 п. 1 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как именно, решает устав, а не выписка.
+        # Абз. 3 п. 1 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как, решает устав, а не выписка.
         names = ", ".join(rec.person.label() for rec in others)
         text = (
             f"На {on} в ЕГРЮЛ есть и другие руководители ({names}), МЧД {root.number} они не подписывали: "
@@ -888,6 +896,8 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
 
     Свежая смена (в пределах ``fresh_change_days``) или операция высокого риска — разбор:
     так начинается захват компании через подставного руководителя. Давняя смена — справка.
+    Свежая смена до выдачи МЧД — тоже разбор: МЧД выдал руководитель, назначенный незадолго до операции, как в
+    деле «ЭОС» (``_fresh_signer``). Хватает одного события, тревога мониторинга о захвате ждёт трёх.
     """
     if ctx.chain.kind == "eio_direct":
         return _fresh_director(ctx)
@@ -920,7 +930,7 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
             # Дата выдачи МЧД не снимает сигнал: подпись прежнего руководителя после назначения нового — худший вариант.
         ]
         if not newcomers:
-            return []
+            return _fresh_signer(ctx, root, current)
         rec = newcomers[0]
         text = (
             f"В ЕГРЮЛ одновременно открыта запись подписанта МЧД {root.number} и свежая запись руководителя "
@@ -945,6 +955,50 @@ def eio_changed(ctx: RuleContext) -> list[Finding]:
     return [ctx.emit("R-EIO-002", E.INFO, f"{base}; МЧД не отменена — сигнал мониторинга", refs)]
 
 
+def _predecessors(eg: EgrulSnapshot, rec: ExecutiveRecord, since: date) -> list[ExecutiveRecord]:
+    """Другие руководители, чьи записи начались не позже ``since``: была ли у компании смена руководителя."""
+    others = [r for r in eg.executives if r is not rec and not r.person.same_as(rec.person)]
+    return [r for r in others if (r.valid_from or r.record_date or date.min) <= since]
+
+
+def _fresh_signer(ctx: RuleContext, root: PowerOfAttorney, current: list[ExecutiveRecord]) -> list[Finding]:
+    """Корневую МЧД подписал руководитель, назначенный незадолго до операции: так выглядит захват через
+    подставного руководителя, который выдаёт МЧД сообщнику («ЭОС», октябрь 2026).
+
+    Признак тот же, что у руководителя, который сам проводит операцию (``_fresh_director``): запись началась не
+    раньше чем за ``fresh_change_days`` до операции, и до неё у компании был другой руководитель. Первый
+    руководитель новой компании без предшественника — справка.
+    """
+    eg = ctx.case.egrul
+    assert eg is not None
+    on = ctx.case.operation.on_date
+    fresh_days = int(ctx.pack.get("R-EIO-002").param("fresh_change_days"))
+    for rec in current:
+        if not any(rec.person.same_as(signer) is True for signer in root.signers):
+            continue
+        since = rec.valid_from or rec.record_date
+        if since is None or not 0 <= (on - since).days <= fresh_days:
+            continue
+        days = (on - since).days
+        refs = [rec.ref or _egrul_ref(ctx), root.ref("signer.inn")]
+        predecessor = _predecessors(eg, rec, since)
+        if not predecessor:
+            text = (
+                f"МЧД {root.number} подписал руководитель {rec.person.label()}: он в должности {days} дн., "
+                "предшественника в ЕГРЮЛ нет: справка"
+            )
+            return [ctx.emit("R-EIO-002", E.INFO, text, refs)]
+        op = ctx.catalog.get(ctx.case.operation.code)
+        tail = "; операция высокого риска — приоритет P1" if op and op.high_risk else ""
+        text = (
+            f"МЧД {root.number} подписал руководитель {rec.person.label()}, назначенный {days} дн. назад "
+            f"(ГРН {rec.grn}, с {since:%d.%m.%Y}): смена руководителя не более {fresh_days} дн. до операции — "
+            f"так начинается захват компании, нужен разбор{tail}"
+        )
+        return [ctx.emit("R-EIO-002", E.NEEDS_REVIEW, text, [*refs, *(r.ref for r in predecessor if r.ref)])]
+    return []
+
+
 def _fresh_director(ctx: RuleContext) -> list[Finding]:
     """Руководитель сам проводит операцию вскоре после смены: та же картина захвата, что и на пути через МЧД.
 
@@ -959,8 +1013,7 @@ def _fresh_director(ctx: RuleContext) -> list[Finding]:
     fresh_days = int(ctx.pack.get("R-EIO-002").param("fresh_change_days"))
     if since is None or (on - since).days > fresh_days:
         return []
-    others = [r for r in eg.executives if r is not rec and not r.person.same_as(rec.person)]
-    predecessor = [r for r in others if (r.valid_from or r.record_date or date.min) <= since]
+    predecessor = _predecessors(eg, rec, since)
     refs = [rec.ref or _egrul_ref(ctx)]
     days = (on - since).days
     if not predecessor:

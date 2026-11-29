@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from mandat.domain.identifiers import normalize_poa_number
-from mandat.domain.model import PowerOfAttorney
+from mandat.domain.model import EgrulSnapshot, PowerOfAttorney
 
 
 class RegistryStatus(StrEnum):
@@ -288,9 +288,47 @@ class FixtureNotaryRegistry:
         return NotaryAnswer(status, entry_date)
 
 
+class EgrulPort(Protocol):
+    """Сведения ЕГРЮЛ об организации кейса на дату операции: статус и руководители с датами полномочий.
+
+    В пилоте — адаптер к ЕГРЮЛ через СМЭВ или сервис банка, ответ в нормализованном виде ``EgrulSnapshot``
+    (docs/DOMAIN.md). ``None`` — сведений нет: проверки руководителя не подтверждаются.
+    """
+
+    name: str
+
+    def snapshot(self, inn: str | None, on: date) -> EgrulSnapshot | None: ...
+
+
+class NotConnectedEgrul:
+    """ЕГРЮЛ не подключён: выписки нет, и руководитель по ЕГРЮЛ не подтверждается."""
+
+    name = "egrul-not-connected"
+    is_stub = True
+
+    def snapshot(self, inn: str | None, on: date) -> EgrulSnapshot | None:
+        return None
+
+
+class FixtureEgrul:
+    """Выписка из пакета кейса (документ ``egrul_json``). ФНС не опрашивается."""
+
+    name = "fixture-egrul"
+    is_stub = True
+
+    def __init__(self, snapshot: EgrulSnapshot | None):
+        self._snapshot = snapshot
+
+    def snapshot(self, inn: str | None, on: date) -> EgrulSnapshot | None:
+        return self._snapshot
+
+
 @dataclass(frozen=True)
 class Ports:
     registry: PoaRegistryPort
     signature: SignaturePort
     bankruptcy: BankruptcyPort = field(default_factory=NotConnectedBankruptcy)
     notary: NotaryRegistryPort = field(default_factory=NotConnectedNotaryRegistry)
+    # Без порта ЕГРЮЛ проверка берёт выписку из пакета кейса, как ``FixtureEgrul``: так работают вызовы,
+    # которые собирали порты до него. Адаптер банка или ``NotConnectedEgrul`` передаются явно.
+    egrul: EgrulPort | None = None
