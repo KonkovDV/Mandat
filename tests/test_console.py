@@ -343,6 +343,8 @@ def test_consultant_tab_with_model_goes_through_the_gate(app, model):
         "enabled": True,
         "model": "stand-model",
         "host": "127.0.0.1",
+        "label": "stand-model",
+        "provider": "сервер стенда",
         "note": reply["model"]["note"],
         "paused": None,
     }
@@ -380,6 +382,25 @@ def test_public_model_name_drops_the_scheme_and_the_folder(model, public):
     assert llm.public_model_name(model) == public
 
 
+@pytest.mark.parametrize(
+    ("model", "label"),
+    [
+        ("yandexgpt-5.1/latest", "YandexGPT Pro 5.1"),
+        ("gpt://b1gfolder0secret7/yandexgpt-5.1/latest", "YandexGPT Pro 5.1"),
+        ("yandexgpt-lite/rc", "YandexGPT Lite"),
+        ("yandexgpt/latest", "YandexGPT Pro"),
+        ("mistralai/mistral-small-3.2-24b-instruct", "mistral-small-3.2-24b-instruct"),
+        ("deepseek/deepseek-v4-flash", "deepseek-v4-flash"),
+        ("ds://b1gfolder0secret7/", "ds"),
+        ("", "модель"),
+    ],
+)
+def test_model_label_is_a_human_name_without_uri_or_folder(model, label):
+    from mandat.console.advisor import model_label
+
+    assert model_label(model) == label
+
+
 def test_open_answers_name_the_model_without_the_cloud_folder(app, model, monkeypatch):
     """Находка A10 Red Team: /health отдавал URI модели с каталогом Yandex Cloud. Теперь наружу — короткое имя,
     а в запрос к модели уходит полное: оно нужно провайдеру."""
@@ -394,11 +415,17 @@ def test_open_answers_name_the_model_without_the_cloud_folder(app, model, monkey
     assert health.json()["model"]["model"] == "yandexgpt-5.1/latest"
     session = client.post("/console/api/session", json={})
     assert session.json()["model"]["model"] == "yandexgpt-5.1/latest"
+    assert session.json()["model"]["label"] == "YandexGPT Pro 5.1"
+    fresh = TestClient(app).post("/console/api/session", json={})
+    assert fresh.json()["model"]["label"] == "YandexGPT Pro 5.1", "и при создании сессии, и при чтении"
     case_id = _check(client)["case_id"]
     consult = client.post("/console/api/consult", json={"case_id": case_id, "use_model": True})
     assert consult.json()["model"]["model"] == "yandexgpt-5.1/latest" and consult.json()["advice"]["accepted"]
-    replies = [health, session, consult, client.get("/console/api/stats"), client.get("/console/api/analytics")]
-    assert all(reply.status_code == 200 and folder not in reply.text for reply in replies)
+    stats = client.get("/console/api/stats")
+    assert stats.json()["model"]["label"] == "YandexGPT Pro 5.1"
+    replies = [health, session, fresh, consult, stats, client.get("/console/api/analytics")]
+    assert all(reply.status_code == 200 for reply in replies)
+    assert not [r.request.url.path for r in replies if folder in r.text or "gpt://" in r.text.lower()]
     assert _Model.models[-1] == f"gpt://{folder}/yandexgpt-5.1/latest"
 
 
@@ -475,6 +502,55 @@ def test_dbo_tab_admits_the_payment_and_stops_the_rest(app):
     assert stopped["answer"]["decision"] is False
     bad = client.post("/console/api/dbo/authorize", json={"scenario": "steal"})
     assert bad.status_code == 422
+
+
+@pytest.mark.parametrize("channel", ["rest", "authzen"])
+def test_dbo_replay_clicked_first_is_still_a_second_request(app, channel):
+    """«Повтор того же запроса» до платежа был первым запросом и получал допуск: стенд показывал «ДОПУЩЕНО»
+    там, где обещал остановку повтора. Теперь повтор без прежнего допуска сначала отправляет сам платёж."""
+    client = _client(app)
+    client.post("/console/api/dbo/issue", json={})
+
+    def ask(scenario):
+        reply = client.post("/console/api/dbo/authorize", json={"scenario": scenario, "channel": channel})
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+
+    replay = ask("replay")
+    assert replay["first"] == {"allowed": True}, "первым ушёл сам платёж и получил допуск"
+    assert replay["allowed"] is False and replay["problems"], "повтор того же запроса остановлен"
+    again = ask("replay")
+    assert again["first"] is None and again["allowed"] is False, "после допуска повтор идёт одним запросом"
+    assert ask("pay")["allowed"] is False, "одноразовый номер уже израсходован"
+    client.post("/console/api/dbo/issue", json={})
+    assert ask("over")["allowed"] is False
+    assert ask("pay")["allowed"] is True, "отказ по сумме не расходует одноразовый номер"
+    assert ask("replay")["first"] is None
+
+
+def test_verdict_card_names_a_signal_under_confirmed_and_a_reason_otherwise(app):
+    """Под зелёным ПОДТВЕРЖДЕНО стояло «R-EIO-002: … руководитель сменился» без подписи — как возражение к «да».
+    Теперь сервер подписывает строку по смыслу вердикта и отделяет номер правила от текста."""
+    client = _client(app)
+    confirmed = _check(client, "14_old_director_charter_cleared")
+    assert confirmed["verdict"] == "confirmed"
+    assert confirmed["objection_label"] == "На что обратить внимание"
+    assert confirmed["objection_rule"] == "R-EIO-002" and "руководитель сменился" in confirmed["objection_text"]
+    review = _check(client, "09_charter_limit")
+    assert review["objection_label"] == "Главная причина" and review["objection_rule"] == "R-CHR-001"
+    assert review["objection_text"] == "Сумма операции 480 000 ₽ выше порога устава 300 000 ₽"
+    assert review["objection"] == "R-CHR-001: " + review["objection_text"], "поле отчёта не меняется"
+
+
+def test_session_names_its_lifetime_for_the_header_hint(app):
+    from mandat.console.sessions import IDLE_SECONDS, LIFETIME_SECONDS, MAX_CASES
+
+    reply = TestClient(app).post("/console/api/session", json={}).json()
+    assert reply["limits"] == {
+        "idle_hours": IDLE_SECONDS / 3600,
+        "lifetime_hours": LIFETIME_SECONDS / 3600,
+        "max_cases": MAX_CASES,
+    }
 
 
 def test_eval_tab_counts_and_zero_false_confirmed(app):

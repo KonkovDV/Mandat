@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import secrets
 import threading
 import time
@@ -43,7 +44,14 @@ from mandat.console.advisor import (
 from mandat.console.demo import DBO_CASE, UploadError, catalog, demo_manifest, operations, upload_manifest
 from mandat.console.inproc import AsgiApp, Reply, call
 from mandat.console.issuer import DemoIssuer, IssuerExhausted, bank_today, rebased_today
-from mandat.console.sessions import AUDIENCE, LIFETIME_SECONDS, DboState, Session, Sessions
+from mandat.console.sessions import (
+    AUDIENCE,
+    LIFETIME_SECONDS,
+    MAX_CASES,
+    DboState,
+    Session,
+    Sessions,
+)
 from mandat.domain.verdict import CHECK_LABEL_RU, VERDICT_LABEL_RU, Verdict
 from mandat.intake.case_loader import CaseError, load_case_inline
 from mandat.services.monitoring import evaluate, parse_events
@@ -224,12 +232,33 @@ def evidence(report: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+# «R-CHR-001: Сумма операции…» — номер правила и сам текст возражения отдельно: страница показывает текст крупно.
+_OBJECTION = re.compile(r"(R-[A-Z]+-[0-9]+): (.+)", re.DOTALL)
+
+
+def objection_view(report: dict[str, Any]) -> dict[str, Any]:
+    """Сильнейшее возражение отчёта с подписью по смыслу вердикта.
+
+    При ПОДТВЕРЖДЕНО это не причина отказа, а сигнал сотруднику (давняя смена руководителя, длинная цепочка):
+    страница не должна ставить его под зелёным вердиктом как возражение. При остальных вердиктах — главная причина.
+    """
+    raw = str(report.get("objection") or "")
+    found = _OBJECTION.fullmatch(raw)
+    confirmed = report.get("verdict") == Verdict.CONFIRMED.value
+    return {
+        "objection_label": "На что обратить внимание" if confirmed else "Главная причина",
+        "objection_rule": found.group(1) if found else None,
+        "objection_text": found.group(2) if found else raw,
+    }
+
+
 def summary(report: dict[str, Any]) -> dict[str, Any]:
     return {
         "case_id": report.get("case_id"),
         "verdict": report.get("verdict"),
         "verdict_label": report.get("verdict_label"),
         "objection": report.get("objection"),
+        **objection_view(report),
         "organization": report.get("organization"),
         "operation": report.get("operation"),
         "checks": report.get("checks"),
@@ -406,6 +435,12 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
                 "today": bank_today(),
                 "dbo_ready": found.dbo is not None,
                 "commit": commit,
+                # Срок жизни сессии для подсказки в шапке: те же числа, что у ``Sessions``.
+                "limits": {
+                    "idle_hours": round(sessions.idle / 3600, 2),
+                    "lifetime_hours": round(sessions.lifetime / 3600, 2),
+                    "max_cases": MAX_CASES,
+                },
             }
         )
         if fresh:
@@ -732,46 +767,25 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if scenario == "takeover":
             alerts = await run_in_threadpool(takeover, session, state)
         amount = state.amount_rub * 4 if scenario == "over" else state.amount_rub
-        if channel == "rest":
-            path = "/v1/operations/authorize"
-            payload: dict[str, Any] = {
-                "credential": state.credential,
-                "request": {
-                    "organization_inn": state.organization_inn,
-                    "operation": state.operation,
-                    "operation_date": state.operation_date,
-                    "amount_rub": amount,
-                    "representative_inn": state.representative_inn,
-                    "audience": AUDIENCE,
-                    "nonce": state.nonce,
-                },
-                "operation_risk": "payment",
-            }
-        else:
-            path = "/access/v1/evaluation"
-            payload = {
-                "subject": {"type": "representative", "id": state.representative_inn},
-                "resource": {"type": "organization", "id": state.organization_inn},
-                "action": {
-                    "name": state.operation,
-                    "properties": {"operation_date": state.operation_date, "amount_rub": amount},
-                },
-                "context": {
-                    "credential": state.credential,
-                    "nonce": state.nonce,
-                    "audience": AUDIENCE,
-                    "operation_risk": "payment",
-                },
-            }
-        reply = await api(session, "dbo", "POST", path, payload)
+        path = "/v1/operations/authorize" if channel == "rest" else "/access/v1/evaluation"
+        # Повтор показывает защиту от второго списания, поэтому ему нужен первый допуск. Если платежа по этому
+        # удостоверению ещё не было, ДБО сначала отправляет сам платёж, а повтор идёт вторым тем же запросом:
+        # иначе «повтор» оказался бы первым запросом и получил бы допуск.
+        first = None
+        if scenario == "replay" and not state.admitted:
+            reply = await api(session, "dbo", "POST", path, _dbo_payload(state, channel, amount))
+            if not reply.ok:
+                return passthrough(reply)
+            first_allowed, _ = _dbo_answer(reply.json(), channel)
+            state.admitted = state.admitted or first_allowed
+            first = {"allowed": first_allowed}
+        reply = await api(session, "dbo", "POST", path, _dbo_payload(state, channel, amount))
         if not reply.ok:
             return passthrough(reply)
         answer = reply.json()
-        if channel == "rest":
-            allowed, problems = bool(answer.get("allowed")), list(answer.get("problems") or [])
-        else:
-            allowed = bool(answer.get("decision"))
-            problems = [str(p) for p in (answer.get("context") or {}).get("problems") or []]
+        allowed, problems = _dbo_answer(answer, channel)
+        if allowed and amount == state.amount_rub:
+            state.admitted = True
         return JSONResponse(
             {
                 "scenario": scenario,
@@ -781,6 +795,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
                 "problems": problems,
                 "amount_rub": amount,
                 "alerts": alerts,
+                "first": first,
                 "answer": answer,
             }
         )
@@ -822,6 +837,45 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if len(evals.cache) > 64:
             evals.cache.pop(next(iter(evals.cache)))
         return JSONResponse({**result, "cached": False})
+
+
+def _dbo_payload(state: DboState, channel: str, amount: int) -> dict[str, Any]:
+    """Запрос ДБО перед списанием по удостоверению сессии: REST или OpenID AuthZEN."""
+    if channel == "rest":
+        return {
+            "credential": state.credential,
+            "request": {
+                "organization_inn": state.organization_inn,
+                "operation": state.operation,
+                "operation_date": state.operation_date,
+                "amount_rub": amount,
+                "representative_inn": state.representative_inn,
+                "audience": AUDIENCE,
+                "nonce": state.nonce,
+            },
+            "operation_risk": "payment",
+        }
+    return {
+        "subject": {"type": "representative", "id": state.representative_inn},
+        "resource": {"type": "organization", "id": state.organization_inn},
+        "action": {
+            "name": state.operation,
+            "properties": {"operation_date": state.operation_date, "amount_rub": amount},
+        },
+        "context": {
+            "credential": state.credential,
+            "nonce": state.nonce,
+            "audience": AUDIENCE,
+            "operation_risk": "payment",
+        },
+    }
+
+
+def _dbo_answer(answer: dict[str, Any], channel: str) -> tuple[bool, list[str]]:
+    """Допуск и причины отказа из ответа API в одном виде для обоих каналов."""
+    if channel == "rest":
+        return bool(answer.get("allowed")), [str(p) for p in answer.get("problems") or []]
+    return bool(answer.get("decision")), [str(p) for p in (answer.get("context") or {}).get("problems") or []]
 
 
 def _eval_items(body: dict[str, Any]) -> list[tuple[str, dict[str, Any], str]]:

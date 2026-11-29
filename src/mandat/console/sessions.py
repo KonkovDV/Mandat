@@ -67,6 +67,8 @@ class DboState:
     operation: str
     operation_date: str
     suspended: bool = False
+    # Платёж по удостоверению уже получил допуск: только после него сценарий «повтор» показывает второй запрос.
+    admitted: bool = False
 
 
 @dataclass

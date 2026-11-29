@@ -63,9 +63,51 @@ class ModelState:
             "enabled": self.enabled,
             "model": self.model,
             "host": self.host,
+            # Готовые подписи для страницы: человеческое имя модели и площадка, без URI и каталога облака.
+            "label": model_label(self.model) if self.enabled else None,
+            "provider": provider_label(self.host) if self.enabled else None,
             "note": self.note,
             "paused": self.paused,
         }
+
+
+# Имена моделей для людей: шапка консоли и подсказки показывают их, а не имя из настроек службы.
+_MODEL_LABELS = {
+    "yandexgpt-5.1": "YandexGPT Pro 5.1",
+    "yandexgpt": "YandexGPT Pro",
+    "yandexgpt-lite": "YandexGPT Lite",
+}
+# Служебные хвосты имени у Yandex AI Studio (``…/yandexgpt-5.1/latest``): ветка модели, а не её имя.
+_MODEL_BRANCHES = {"latest", "rc", "deprecated"}
+_PROVIDER_LABELS = {
+    "ai.api.cloud.yandex.net": "Yandex AI Studio",
+    "llm.api.cloud.yandex.net": "Yandex AI Studio",
+    "openrouter.ai": "OpenRouter",
+}
+
+
+def model_label(public: str | None) -> str:
+    """Подпись модели для страницы по открытому имени (``llm.public_model_name``).
+
+    ``yandexgpt-5.1/latest`` → «YandexGPT Pro 5.1»; другое имя — его последний значимый сегмент
+    (``mistralai/mistral-small-3.2-24b-instruct`` → ``mistral-small-3.2-24b-instruct``). Схемы и каталога в подписи
+    нет никогда: имя сначала проходит ``public_model_name``.
+    """
+    text = llm.public_model_name(public or "")
+    parts = [p for p in text.split("/") if p and ":" not in p]
+    while len(parts) > 1 and parts[-1].lower() in _MODEL_BRANCHES:
+        parts.pop()
+    name = parts[-1] if parts else ""
+    return _MODEL_LABELS.get(name.lower(), name) or "модель"
+
+
+def provider_label(host: str | None) -> str:
+    """Площадка модели для подсказки: «Yandex AI Studio», «OpenRouter», «сервер стенда» или имя хоста."""
+    if not host:
+        return "сервер модели"
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return "сервер стенда"
+    return _PROVIDER_LABELS.get(host, host)
 
 
 def _economy(client: Any) -> Economy | None:
