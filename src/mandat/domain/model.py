@@ -114,6 +114,17 @@ class Person:
         """ИНН и СНИЛС указывают на разных людей: один идентификатор совпал, другой нет."""
         return self.match_status(other) == "conflict"
 
+    def name_differs(self, other: Person) -> bool:
+        """ФИО указаны у обоих и расходятся после приведения к одному виду (``comparable_name``).
+
+        Тождество лиц по-прежнему решают ИНН и СНИЛС (``same_as``). Совпавшие идентификаторы при другом ФИО —
+        повод сверить личность: правила отдают такой случай на разбор, а не подтверждают.
+        """
+        from mandat.domain.identifiers import comparable_name
+
+        mine, theirs = comparable_name(self.full_name), comparable_name(other.full_name)
+        return mine is not None and theirs is not None and mine != theirs
+
     def label(self) -> str:
         return self.full_name or self.inn or "лицо без ФИО"
 

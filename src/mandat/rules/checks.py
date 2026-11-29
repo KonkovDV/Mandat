@@ -580,14 +580,15 @@ def id_representative(ctx: RuleContext) -> list[Finding]:
         return []  # противоречие идентификаторов разбирает R-ID-005
     for index, rep in enumerate(leaf.representatives, start=1):
         if rep.same_as(req):
-            return [
-                ctx.emit(
-                    "R-ID-003",
-                    E.SUPPORTS,
-                    f"Представитель {rep.label()} совпадает с заявителем",
-                    [leaf.ref(f"representative.{index}")],
+            ref = leaf.ref(f"representative.{index}")
+            out = [ctx.emit("R-ID-003", E.SUPPORTS, f"Представитель {rep.label()} совпадает с заявителем", [ref])]
+            if rep.name_differs(req):
+                text = (
+                    f"Представитель в МЧД {leaf.number} совпадает с заявителем по ИНН или СНИЛС, а ФИО расходятся: "
+                    f"«{rep.full_name}» в МЧД и «{req.full_name}» у заявителя; личность сверяет сотрудник"
                 )
-            ]
+                out.append(ctx.emit("R-ID-003", E.NEEDS_REVIEW, text, [ref, ctx.case_ref]))
+            return out
     return _absent(ctx, "Заявитель не совпадает с представителем", [leaf.ref("representative.1")])
 
 
@@ -870,6 +871,16 @@ def eio_signed_root(ctx: RuleContext) -> list[Finding]:
             [ref for i, rec in matched for ref in (root.signer_ref(i), rec.ref or _egrul_ref(ctx))],
         )
     ]
+    for index, rec in matched:
+        signer = root.signers[index - 1]
+        if signer.name_differs(rec.person):
+            text = (
+                f"МЧД {root.number}: подписант «{signer.full_name}» совпадает с руководителем по ЕГРЮЛ "
+                f"по ИНН или СНИЛС, а в ЕГРЮЛ он записан как «{rec.person.full_name}» (ГРН {rec.grn}); "
+                "личность подписанта сверяет сотрудник"
+            )
+            refs = [root.signer_ref(index), rec.ref or _egrul_ref(ctx)]
+            out.append(ctx.emit("R-EIO-001", E.NEEDS_REVIEW, text, refs))
     for index in [*strangers, *unknown]:
         person = root.signers[index - 1]
         why = "руководителем по ЕГРЮЛ не значится" if index in strangers else "сверить с ЕГРЮЛ по ИНН или СНИЛС нельзя"
@@ -1264,6 +1275,12 @@ def eio_direct(ctx: RuleContext) -> list[Finding]:
         )
     ]
     req = ctx.case.requester
+    if req.name_differs(rec.person):
+        text = (
+            f"Заявитель «{req.full_name}» совпадает с руководителем по ЕГРЮЛ по ИНН или СНИЛС, а в ЕГРЮЛ он записан "
+            f"как «{rec.person.full_name}» (ГРН {rec.grn}); личность сверяет сотрудник"
+        )
+        out.append(ctx.emit("R-EIO-005", E.NEEDS_REVIEW, text, [ref, ctx.case_ref]))
     if comparable_snils(req.snils) and not comparable_snils(rec.person.snils):
         # СНИЛС заявителя сверить не с чем, личность установлена только по ИНН.
         out.append(
@@ -1914,6 +1931,13 @@ def sub_edge(ctx: RuleContext) -> list[Finding]:
                 )
                 effect = E.SUPPORTS
             out.append(ctx.emit("R-SUB-009", effect, message, [child.ref("signer.inn"), ref]))
+            rep = parent.representatives[index - 1]
+            if child.signer.name_differs(rep):
+                text = (
+                    f"МЧД {child.number} подписал «{child.signer.full_name}», а представитель МЧД {parent.number} "
+                    f"с тем же ИНН или СНИЛС записан как «{rep.full_name}»; личность подписанта сверяет сотрудник"
+                )
+                out.append(ctx.emit("R-SUB-009", E.NEEDS_REVIEW, text, [child.ref("signer.inn"), ref]))
         elif compared and all(flag is False for flag in compared):
             out.append(
                 ctx.emit(

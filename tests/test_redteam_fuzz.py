@@ -176,3 +176,85 @@ def test_open_questions_are_never_confirmed(fuzz_rows):
     rows = [r for r in fuzz_rows if r[2] in OPEN_QUESTIONS and r[3] == "NC"]
     assert len({(r[0], r[1], r[2]) for r in rows}) == 18
     assert [r for r in rows if r[5] == "confirmed"] == []
+
+
+# ФИО при совпавших ИНН и СНИЛС: тождество решают идентификаторы, а чужое ФИО отдаёт личность на сверку.
+# Отдельный набор поверх тех же зелёных баз: закреплённое число мутаций фазза (C-17) он не меняет.
+def _stranger_fio(ctx) -> tuple[str, str, str]:
+    last, first, middle = ctx["world"].stranger.full_name.split()
+    return last, first, middle
+
+
+def _requester_named_as_another_person(m, ctx):
+    m["requester"]["full_name"] = ctx["world"].stranger.full_name
+
+
+def _leaf_rep_fio_of_another_person(m, ctx):
+    last, first, middle = _stranger_fio(ctx)
+    d = common.doc(m, common.leaf_id(m))
+    root = common.xroot(d)
+    for node in root.findall(common.MAP["lists"]["representatives"]["path"] + "/СведФизЛ/СведФЛ/ФИО"):
+        node.set("Фамилия", last)
+        node.set("Имя", first)
+        node.set("Отчество", middle)
+    common.xstore(d, root)
+
+
+def _egrul_heads_under_another_name(m, ctx):
+    for record in common.egrul(m)["executives"]:
+        record["full_name"] = ctx["world"].stranger.full_name
+
+
+def _child_signer_fio_of_another_person(m, ctx):
+    last, first, middle = _stranger_fio(ctx)
+    d = common.doc(m, "poa-child")
+    common.xset(d, "signer.last_name", last)
+    common.xset(d, "signer.first_name", first)
+    common.xset(d, "signer.middle_name", middle)
+
+
+def _requester_name_case_and_yo(m, ctx):
+    m["requester"]["full_name"] = m["requester"]["full_name"].upper().replace("Ё", "Е")
+
+
+NAME_MUTATIONS = {
+    "requester_named_as_another_person": (_requester_named_as_another_person, lambda m: True),
+    "leaf_rep_fio_of_another_person": (_leaf_rep_fio_of_another_person, lambda m: bool(common.poa_ids(m))),
+    "egrul_heads_under_another_name": (_egrul_heads_under_another_name, lambda m: True),
+    "child_signer_fio_of_another_person": (
+        _child_signer_fio_of_another_person,
+        lambda m: common.doc(m, "poa-child") is not None,
+    ),
+}
+
+
+BENIGN_NAME_MUTATIONS = {"requester_name_case_and_yo": (_requester_name_case_and_yo, lambda m: True)}
+
+
+def _name_rows(mutation) -> list[tuple[str, int, str, str]]:
+    change, applies = {**NAME_MUTATIONS, **BENIGN_NAME_MUTATIONS}[mutation]
+    worlds = {s: World.make(s) for s in (1, 2, 3)}
+    rows = []
+    for b in common.GREEN:
+        for s in (1, 2, 3):
+            m = annotated_base(b, s)
+            if not applies(m):
+                continue
+            change(m, {"world": worlds[s], "base": b})
+            for profile in ("demo", "strict"):
+                rows.append((b, s, profile, common.run(m, profile)[0]))
+    return rows
+
+
+@pytest.mark.parametrize("mutation", sorted(NAME_MUTATIONS))
+def test_another_name_with_the_same_ids_is_never_confirmed(mutation):
+    rows = _name_rows(mutation)
+    assert rows, mutation
+    assert [r for r in rows if r[3] == "confirmed" or r[3].startswith("CRASH")] == []
+    # В demo отметки об уставе принимаются, поэтому зелёная база без мутации подтверждена: остановило именно ФИО.
+    assert {r[3] for r in rows if r[2] == "demo"} == {"needs_review"}
+
+
+def test_the_same_name_in_capitals_and_without_yo_is_still_confirmed():
+    rows = _name_rows("requester_name_case_and_yo")
+    assert {r[3] for r in rows if r[2] == "demo"} == {"confirmed"}
