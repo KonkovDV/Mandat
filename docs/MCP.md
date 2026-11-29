@@ -40,7 +40,7 @@
 ```json
 {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "admit_operation", "arguments": {
   "subject": {"type": "representative", "id": "123456789012"},
-  "resource": {"type": "organization", "id": "7707083893"},
+  "resource": {"type": "organization", "id": "7729985006"},
   "action": {"name": "PAYMENT_SIGN", "properties": {"operation_date": "2026-11-28", "amount_rub": 500000}},
   "context": {"credential": {"…": "удостоверение «Мандата»"}, "nonce": "n-0123456789abcdef", "audience": "bank-agent-pay"}}}}
 ```

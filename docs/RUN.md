@@ -99,7 +99,7 @@ Docker поднимает API только на localhost: `docker compose up --
 {
   "credential": {"...": "удостоверение «Мандата»"},
   "request": {
-    "organization_inn": "7707083893",
+    "organization_inn": "7729985006",
     "operation": "PAYMENT_SIGN",
     "operation_date": "2026-11-17",
     "amount_rub": 500000,
@@ -148,7 +148,7 @@ AuthZEN Authorization API 1.0 — финальная спецификация Op
 ```json
 {
   "subject": {"type": "representative", "id": "123456789012"},
-  "resource": {"type": "organization", "id": "7707083893"},
+  "resource": {"type": "organization", "id": "7729985006"},
   "action": {"name": "PAYMENT_SIGN", "properties": {"operation_date": "2026-11-17", "amount_rub": 500000}},
   "context": {
     "credential": {"...": "удостоверение «Мандата»"},
