@@ -251,6 +251,7 @@ mandat incident-report --journal var/api/journal.jsonl --detected-at 2026-11-20T
 | `MANDAT_LLM_API_KEY` | ключ доступа к модели, если он нужен | пусто |
 | `MANDAT_LLM_ALLOWED_HOSTS` | хосты модели через запятую; другой хост — ошибка | `127.0.0.1,localhost` |
 | `MANDAT_LLM_ALLOW_INSECURE_LOOPBACK` | `1` разрешает в `pilot` и `prod` `http` к модели на `127.0.0.1`, `localhost` или `::1` | выключено: в `pilot` и `prod` только `https` |
+| `MANDAT_LLM_ALLOW_PRIVATE_NETWORK` | `1` разрешает хосту модели адрес частной сети банка (10/8, 172.16/12, 192.168/16, fc00::/7). Адрес, в который разрешилось имя, проверяется перед соединением, и соединение идёт на него: loopback — только у `127.0.0.1`, `::1` и `localhost`, link-local (169.254/16, служба метаданных облака) — никогда | выключено: только публичный адрес |
 | `MANDAT_LLM_EXTRA` | JSON с дополнительными полями запроса; принимаются только `provider`, `usage`, `reasoning`, `response_format`, `max_tokens`, `transforms` | пусто |
 
 Консультант живого стенда работает на российской модели YandexGPT Pro 5.1 в Yandex Cloud AI Studio: стенд стоит в Yandex Cloud, а OpenRouter на запросы с российских серверов отвечает 403. Модель с открытыми весами для контура банка — `mistralai/mistral-small-3.2-24b-instruct`, её ставят на свою видеокарту. Как выбирали — в [замере моделей](ADVISORY_MODELS.md). Подключение через Yandex AI Studio:

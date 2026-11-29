@@ -43,9 +43,6 @@ LLM_MODEL=${MANDAT_STAND_LLM_MODEL:-mistralai/mistral-small-3.2-24b-instruct}
 LLM_BUDGET=${MANDAT_STAND_LLM_BUDGET:-1}
 # Провайдер модели: адрес OpenAI-совместимого API, разрешённые хосты (по умолчанию — хост из адреса) и доп. поля.
 LLM_BASE_URL=${MANDAT_STAND_LLM_BASE_URL:-https://openrouter.ai/api/v1}
-LLM_HOST=${LLM_BASE_URL#*://}; LLM_HOST=${LLM_HOST%%/*}; LLM_HOST=${LLM_HOST##*@}; LLM_HOST=${LLM_HOST%%:*}
-LLM_HOST=${LLM_HOST,,}
-LLM_HOSTS=${MANDAT_STAND_LLM_HOSTS:-$LLM_HOST}; LLM_HOSTS=${LLM_HOSTS,,}
 # OpenRouter: только провайдеры без хранения запросов и стоимость вызова в ответе (её считает дневной бюджет).
 # Yandex AI Studio поля OpenRouter не нужны: MANDAT_STAND_LLM_EXTRA='{}'.
 OPENROUTER_EXTRA='{"provider":{"data_collection":"deny"},"usage":{"include":true}}'
@@ -61,8 +58,27 @@ DOMAIN=${1:-${MANDAT_STAND_DOMAIN:-}}
 log() { printf '\n== %s\n' "$*"; }
 die() { printf 'ошибка: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'предупреждение: %s\n' "$*" >&2; }
+# Хост адреса модели — так, как его разбирает служба (urllib.parse): разбор строки средствами bash расходился с ним
+# на адресах с ?, # и [IPv6], и проверка списка хостов здесь и в службе видела бы разные хосты.
+url_host() {
+  python3 - "$1" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+try:
+    parts = urlsplit(sys.argv[1])
+    parts.port
+except ValueError:
+    sys.exit(1)
+if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+    sys.exit(1)
+print(parts.hostname.lower())
+PY
+}
 [ "$(id -u)" = 0 ] || die "запустите от root"
-case "$LLM_BASE_URL" in https://?*) ;; *) die "MANDAT_STAND_LLM_BASE_URL: нужен адрес https://…" ;; esac
+command -v python3 >/dev/null || die "нужен python3"
+LLM_HOST=$(url_host "$LLM_BASE_URL") || die "MANDAT_STAND_LLM_BASE_URL: нужен адрес https://<хост>/…, без логина в адресе"
+LLM_HOSTS=${MANDAT_STAND_LLM_HOSTS:-$LLM_HOST}; LLM_HOSTS=${LLM_HOSTS,,}
 case "$LLM_HOSTS" in ''|*[!A-Za-z0-9.,-]*) die "MANDAT_STAND_LLM_HOSTS: только имена хостов через запятую, без схемы и пробелов" ;; esac
 case ",$LLM_HOSTS," in *",$LLM_HOST,"*) ;; *) die "MANDAT_STAND_LLM_HOSTS не содержит $LLM_HOST — хост из MANDAT_STAND_LLM_BASE_URL" ;; esac
 case "$LLM_EXTRA" in *"'"* | *$'\n'*) die "MANDAT_STAND_LLM_EXTRA: JSON в одну строку, без одинарных кавычек" ;; '{'*'}') ;; *) die "MANDAT_STAND_LLM_EXTRA: нужен JSON-объект, например '{}'" ;; esac
