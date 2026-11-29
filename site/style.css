@@ -327,8 +327,9 @@ figure.page-art.round { width: clamp(120px, 15vw, 184px); }
 .stat { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--no) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--no) 25%, var(--line)); }
 .stat b { color: var(--no); }
 .value { list-style: none; margin: 22px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
-.value li { padding: 22px 20px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
-.value b { display: block; font-family: var(--display); font-weight: 800; font-size: clamp(30px, 3.6vw, 44px); line-height: 1.06; letter-spacing: -0.03em; font-variant-numeric: tabular-nums lining-nums; color: var(--accent); }
+.value li { padding: 22px 20px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); container-type: inline-size; }
+/* Кегль крупного числа считается от ширины плитки (container query): «15 месяцев» не рвётся посреди слова. */
+.value b { display: block; font-family: var(--display); font-weight: 800; font-size: clamp(26px, 15cqi, 44px); line-height: 1.06; letter-spacing: -0.03em; font-variant-numeric: tabular-nums lining-nums; color: var(--accent); overflow-wrap: normal; text-wrap: balance; }
 .value span { display: block; margin-top: 8px; color: var(--muted); font-size: 15px; }
 /* Тёмная полоса на атласном фоне из Figma: один премиальный акцент на странице, текст на притемнённой части. */
 /* Четыре экрана: прозрачная картинка, одинаково ложится на светлую и тёмную тему. */
