@@ -519,7 +519,7 @@ def test_slow_model_falls_back_to_report_facts(app, monkeypatch):
     monkeypatch.setenv("MANDAT_LLM_BASE_URL", "http://127.0.0.1:9/v1")
     monkeypatch.setenv("MANDAT_LLM_ALLOWED_HOSTS", "127.0.0.1")
     monkeypatch.setattr(routes, "MODEL_DEADLINE_SECONDS", 0.05)
-    monkeypatch.setattr(routes, "model_advice", lambda case, client, deadline=None: time.sleep(0.5) or {})
+    monkeypatch.setattr(routes, "model_advice", lambda case, client, deadline=None, strike=None: time.sleep(0.5) or {})
     client = _client(app)
     case_id = _check(client)["case_id"]
     reply = client.post("/console/api/consult", json={"case_id": case_id, "use_model": True}).json()

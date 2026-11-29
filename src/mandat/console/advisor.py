@@ -19,13 +19,14 @@ import json
 import math
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
 
 from mandat.advisory import llm
-from mandat.advisory.economy import Economy, ModelPaused
+from mandat.advisory.economy import SHARED_FAILURES, Economy, ModelPaused
 from mandat.advisory.explainer import Fact, explain, facts_of, numbers_in
 from mandat.advisory.gate import as_advisory_findings, ground_candidates
 from mandat.domain.model import Case
@@ -41,7 +42,8 @@ _slots = threading.BoundedSemaphore(MODEL_SLOTS)
 # Срок соединения с моделью. Консоль ждёт справку меньше (routes.MODEL_DEADLINE_SECONDS): ответ позже её срока
 # всё равно попадает в расход и в кэш, а зависший провайдер держит слот не дольше этого.
 CALL_TIMEOUT_SECONDS = 30.0
-# Исходы ответа, которые предохранитель считает неудачей: не JSON и ни одного факта, прошедшего шлюз.
+# Исходы ответа, которые считаются неудачей по содержанию: не JSON и ни одного факта, прошедшего шлюз. Общий
+# предохранитель они не трогают (economy.SHARED_FAILURES): паузу за них получает только сессия консоли.
 _FAILED = {"non_json", "ungrounded"}
 # Эффекты находок, которые объясняют вердикт: возражения и непроверенное.
 _EXPLAINING = {"refutes", "needs_review", "not_verified"}
@@ -212,22 +214,25 @@ def cached_advice(case: Case, client: Any) -> dict[str, Any] | None:
     return _from_cache(case, meter, client.request_key(messages), sent)
 
 
-def _settle(meter: Economy, key: str, raw: str, outcome: str, *, late: bool) -> None:
-    """Исход вызова в учёт: неудача или удача предохранителя; ответ, принятый шлюзом целиком, — в кэш."""
-    if outcome in _FAILED or late:
-        meter.failed(outcome if outcome in _FAILED else "timeout")
-    else:
-        meter.succeeded()
+def _settle(meter: Economy, key: str, raw: str, outcome: str, *, late: bool) -> str | None:
+    """Исход вызова в учёт; ответ, принятый шлюзом целиком, — в кэш. Возвращает неудачу по содержанию или ``None``."""
+    kind = outcome if outcome in _FAILED else ("late" if late else None)
+    if kind is not None:
+        meter.failed(kind)
     if outcome == "accepted":
         meter.remember(key, raw)
+    return kind
 
 
-def model_advice(case: Case, client: Any, deadline: float | None = None) -> dict[str, Any]:
+def model_advice(
+    case: Case, client: Any, deadline: float | None = None, strike: Callable[[str | None], None] | None = None
+) -> dict[str, Any]:
     """Справка модели по уставу кейса через шлюз; вердикт сверяется с отчётом без справки.
 
     Принятый ответ на тот же запрос берётся из кэша. Пока открыт предохранитель или исчерпан бюджет дня, вызова нет
-    и справка говорит, что ответ дают правила. Ответ позже ``deadline`` секунд — неудача предохранителя, но
-    принятый шлюзом попадает в кэш: за него уже заплачено.
+    и справка говорит, что ответ дают правила. Ответ позже ``deadline`` секунд — неудача по содержанию, но принятый
+    шлюзом попадает в кэш: за него уже заплачено. ``strike`` получает исход вызова для сессии: вид неудачи по
+    содержанию или ``None`` — ответ годен; неудачи провайдера считает общий предохранитель.
     """
     request = _redacted(case)
     if isinstance(request, dict):
@@ -250,6 +255,8 @@ def model_advice(case: Case, client: Any, deadline: float | None = None) -> dict
     except ModelPaused as exc:
         return {"label": ADVICE_LABEL, "error": exc.note, "paused": exc.reason}
     except Exception as exc:  # noqa: BLE001 — сеть, тайм-аут, ответ не по формату: справки нет, вердикт тот же
+        if strike is not None and llm.failure_kind(exc) not in SHARED_FAILURES:
+            strike(llm.failure_kind(exc))
         return {
             "label": ADVICE_LABEL,
             "sent": sent,
@@ -260,8 +267,10 @@ def model_advice(case: Case, client: Any, deadline: float | None = None) -> dict
         _slots.release()
     seconds = time.perf_counter() - started
     advice, outcome = _judge(case, raw, sent)
-    if meter is not None:
-        _settle(meter, key, raw, outcome, late=deadline is not None and seconds > deadline)
+    late = deadline is not None and seconds > deadline
+    kind = _settle(meter, key, raw, outcome, late=late) if meter is not None else None
+    if strike is not None:
+        strike(kind if meter is not None else (outcome if outcome in _FAILED else ("late" if late else None)))
     return {**advice, "seconds": round(seconds, 2)}
 
 

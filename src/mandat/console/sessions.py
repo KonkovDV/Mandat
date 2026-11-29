@@ -84,6 +84,10 @@ class Session:
     drafts: int = 0
     # Адрес клиента, который открыл сессию: по нему считаются сессии и квоты адреса.
     client: str = "unknown"
+    # Неудачи модели по содержанию подряд (ответ не JSON, ни одного факта через шлюз, ответ позже срока) и пауза
+    # модели для этой сессии: устав, который сам портит ответы, не выключает модель другим посетителям.
+    model_strikes: int = 0
+    model_paused_until: float = 0.0
 
     def principal_name(self, role: str) -> str:
         return f"stand-{self.tag}-{role}"

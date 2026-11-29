@@ -17,6 +17,7 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
@@ -97,6 +98,9 @@ EVAL_MAX_CASES = 50
 EVAL_CACHE_SECONDS = 600.0
 # Сколько ждать справку модели: дольше — пояснение из фактов отчёта, а не ожидание.
 MODEL_DEADLINE_SECONDS = 8.0
+# Неудач модели по содержанию подряд, после которых модель на паузе только для этой сессии, и длина паузы.
+SESSION_MODEL_STRIKES = 3
+SESSION_MODEL_PAUSE_SECONDS = 120.0
 # Удостоверений на одну сессию: каждое — запись в реестре статусов стенда.
 DBO_PER_SESSION = 20
 # Квоты адреса за час (Sessions.spend): новые сессии адреса не обходят квоты одной сессии.
@@ -282,6 +286,20 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if not sessions.spend(_client(request), kind, limit):
             raise ConsoleProblem(429, f"с одного адреса не больше {limit} {what} в час", {"Retry-After": "600"})
 
+    def strike(session: Session) -> Callable[[str | None], None]:
+        """Исход вызова модели для сессии: неудачи по содержанию подряд ставят модель на паузу только ей."""
+
+        def record(kind: str | None) -> None:
+            if kind is None:
+                session.model_strikes = 0
+                return
+            session.model_strikes += 1
+            if session.model_strikes >= SESSION_MODEL_STRIKES:
+                session.model_strikes = 0
+                session.model_paused_until = time.time() + SESSION_MODEL_PAUSE_SECONDS
+
+        return record
+
     def limited(request: Request, bucket: str, per_min: int) -> None:
         if not store.allow(f"console:{bucket}:{_client(request)}", per_min):
             raise ConsoleProblem(429, "слишком часто: повторите через минуту", {"Retry-After": "60"})
@@ -462,12 +480,17 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if body.get("use_model") is True and state.enabled and case is not None:
             # Тот же обезличенный запрос модель читает один раз: принятый ответ берётся из кэша без лимита и слота.
             advice = await run_in_threadpool(cached_advice, case, client)
-            if advice is None and not store.allow(f"console:model:{_client(request)}", MODEL_PER_MIN):
+            if advice is None and session.model_paused_until > time.time():
+                wait = max(1, int(session.model_paused_until - time.time()))
+                paused = f"модель на паузе для этой сессии после неудачных ответов подряд ещё {wait} с"
+                advice = {"label": ADVICE_LABEL, "error": f"{paused}: пояснение собрано из фактов отчёта"}
+                advice["paused"] = "session"
+            elif advice is None and not store.allow(f"console:model:{_client(request)}", MODEL_PER_MIN):
                 busy = "модель отвечает другим сотрудникам: пояснение собрано из фактов отчёта"
                 advice = {"label": ADVICE_LABEL, "error": busy, "busy": True}
             elif advice is None:
                 try:
-                    task = run_in_threadpool(model_advice, case, client, MODEL_DEADLINE_SECONDS)
+                    task = run_in_threadpool(model_advice, case, client, MODEL_DEADLINE_SECONDS, strike(session))
                     advice = await asyncio.wait_for(task, MODEL_DEADLINE_SECONDS)
                 except TimeoutError:
                     late = f"модель не ответила за {MODEL_DEADLINE_SECONDS:g} с: пояснение собрано из фактов отчёта"

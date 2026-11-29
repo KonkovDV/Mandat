@@ -182,9 +182,10 @@ def shared_economy() -> Economy:
 
 
 def failure_kind(exc: BaseException) -> str:
-    """Вид неудачи вызова для учёта: ``http``, ``timeout``, ``network`` или ``format`` (ответ не по формату API)."""
+    """Вид неудачи вызова для учёта: ``http`` (5xx и 429), ``timeout``, ``network`` — провайдер; ``rejected`` (прочие
+    4xx) и ``format`` (ответ не по формату API) — содержание запроса или ответа."""
     if isinstance(exc, urllib.error.HTTPError):
-        return "http"
+        return "http" if exc.code == 429 or exc.code >= 500 else "rejected"
     if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
         return "timeout"
     return "network" if isinstance(exc, OSError) else "format"
@@ -293,8 +294,8 @@ class OpenAICompatClient:
 
         С учётом (``economy``): до сети — бюджет дня и предохранитель (``economy.ModelPaused``, в сеть ничего не
         уходит), после — токены и стоимость из ``usage`` ответа, даже если ответ потом окажется негодным. Сбой сети,
-        тайм-аут и ответ не по формату API — неудача предохранителя. Удачу и неудачу по содержанию ответа записывает
-        тот, кто проверил его шлюзом: клиент не знает, прошли ли факты.
+        тайм-аут, HTTP 5xx и 429 — неудача общего предохранителя, ответ провайдера его закрывает. Неудачу по содержанию
+        ответа записывает тот, кто проверил его шлюзом: клиент не знает, прошли ли факты.
         """
         _require_redacted(messages)
         meter = self.economy
@@ -302,6 +303,8 @@ class OpenAICompatClient:
             meter.admit()
         try:
             body = self._post(messages, self.timeout if timeout is None else timeout)
+            if meter is not None:
+                meter.succeeded()  # провайдер ответил: общий предохранитель закрыт, содержание проверит шлюз
             text = str(body["choices"][0]["message"]["content"])
             if meter is not None and isinstance(body, dict):
                 sent = sum(len(m.get("content", "")) for m in _require_redacted(messages).messages)
