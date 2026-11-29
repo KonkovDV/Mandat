@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-29T07:05:10+00:00",
+  "generated_at": "2026-11-29T07:14:27+00:00",
   "engine": "mandat/0.4.0",
   "source": {
-    "base_commit": "600b617c0ff9289aa8b75bee2babd9f88d5df225",
+    "base_commit": "58fcfb41aa3ae7ea431200bbc80a294db9a0f165",
     "sources": [
       "src",
       "tests",
@@ -187,17 +187,16 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.5,
-    "p95_ms": 2.09,
+    "median_ms": 1.79,
+    "p95_ms": 2.75,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
-    "returncode": 1,
-    "summary": "4 failed, 3084 passed in 258.21s (0:04:18)",
-    "failed": 4,
-    "passed": 3084,
+    "returncode": 0,
+    "summary": "3088 passed in 240.72s (0:04:00)",
+    "passed": 3088,
     "collected": 3088,
     "coverage_percent": 96.0
   },
