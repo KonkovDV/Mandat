@@ -871,11 +871,11 @@ def eio_signed_root(ctx: RuleContext) -> list[Finding]:
     signed = {id(rec) for _, rec in matched}
     others = [rec for rec in records if id(rec) not in signed and not any(rec.person.same_as(p) for p in root.signers)]
     if others:
-        # П. 3 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как именно, решает устав, а не выписка.
+        # Абз. 3 п. 1 ст. 53 ГК РФ: несколько лиц действуют совместно или независимо — как именно, решает устав, а не выписка.
         names = ", ".join(rec.person.label() for rec in others)
         text = (
             f"На {on} в ЕГРЮЛ есть и другие руководители ({names}), МЧД {root.number} они не подписывали: "
-            "действуют ли руководители совместно или независимо, выписка не показывает (п. 3 ст. 53 ГК РФ)"
+            "действуют ли руководители совместно или независимо, выписка не показывает (абз. 3 п. 1 ст. 53 ГК РФ)"
         )
         refs = [root.signer_ref(matched[0][0]), *(rec.ref or _egrul_ref(ctx, "$.executives") for rec in others)]
         out.append(ctx.emit("R-EIO-001", E.NEEDS_REVIEW, text, refs))
