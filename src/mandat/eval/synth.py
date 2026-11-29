@@ -19,10 +19,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from xml.etree.ElementTree import tostring
 
 from mandat.domain.identifiers import ascii_digits, make_inn10, make_inn12, make_ogrn, make_snils
 from mandat.domain.model import Organization, Person
 from mandat.intake.emchd import build_emchd_xml
+from mandat.intake.xml_safety import safe_fromstring
 
 OP_DATE = date(2026, 10, 20)
 PAY = ("SYN-BANK-PAY-SIGN", "SYN.BANK.PAY.SIGN", "Подписание платёжных документов в интернет-банке")
@@ -452,14 +454,13 @@ _SIGNER = "Документ/Довер/СвДоверит/Доверит/Рос�
 
 
 def _xml_edit(raw: bytes, path: str, **attrs: str) -> bytes:
-    import xml.etree.ElementTree as ET  # синтетика пишет XML сама, внешних данных здесь нет
-
-    root = ET.fromstring(raw)  # noqa: S314
+    # Разбор — тем же defusedxml с лимитами, что у входа: синтетика читает и XML, который ей подложили в корпус.
+    root = safe_fromstring(raw)
     element = root.find(path)
     assert element is not None, path
     for name, value in attrs.items():
         element.set(name, value)
-    return ET.tostring(root, encoding="unicode").encode("utf-8")
+    return tostring(root, encoding="unicode").encode("utf-8")
 
 
 def _derive(variant: str, base: Scenario, w: World) -> Scenario:
@@ -504,9 +505,7 @@ def _derive(variant: str, base: Scenario, w: World) -> Scenario:
     elif variant == "ogrn_of_other_company":
         egrul["ogrn"] = make_ogrn("102770013219")
     elif variant == "guid_case_transfer":
-        import xml.etree.ElementTree as ET
-
-        found = ET.fromstring(files["poa-root.xml"]).find(_SV)  # noqa: S314
+        found = safe_fromstring(files["poa-root.xml"]).find(_SV)
         root_number = found.get("НомДовер") if found is not None else None
         principal = Organization(inn=w.org.inn, ogrn=w.org.ogrn, kpp=w.org.kpp, name=w.org_full_name)
         files["poa-transfer.xml"] = build_emchd_xml(
