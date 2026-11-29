@@ -34,6 +34,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 IDEM_TTL_SECONDS = 24 * 3600.0
+# Предел хранилища в памяти процесса (стенд): отчётов всего и срок жизни отчёта.
+MEMORY_MAX_REPORTS = 2000
+MEMORY_TTL_SECONDS = 24 * 3600.0
 
 
 class Idem(NamedTuple):
@@ -174,6 +177,16 @@ class Store(Protocol):
     def erase(self, case_id: str) -> bool:
         """Удалить отчёт кейса и его ожидающую запись (152-ФЗ, ст. 21). True — отчёт был."""
 
+    def forget(self, case_id: str) -> bool:
+        """Удалить кейс целиком: отчёт, ожидающую запись и разбор. True — отчёт был.
+
+        Только стенд: кейсы сессии консоли, которая закончилась (``console/sessions.py``). ``case_id`` на стенде
+        выдаёт сервер, поэтому разбор без следа версий не спутать с новым кейсом.
+        """
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        """Убрать отчёты сверх предела памяти: (кейс, причина ``ttl`` или ``cap``). Хранилище на диске — ``[]``."""
+
     def pending(self, case_id: str) -> Pending | None:
         """Ожидающая запись по кейсу или None."""
 
@@ -233,13 +246,30 @@ class Store(Protocol):
         """Сколько раз заключения применены и сколько операций закрыли: номер → (применено, закрыто)."""
 
 
+def _env_number(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 class MemoryStore:
+    """Хранилище в памяти процесса: стенд и тесты. Память не бесконечна, поэтому отчётов в ней не больше
+    ``max_total`` (``MANDAT_MEMORY_STORE_MAX_REPORTS``, по умолчанию 2000) и каждый живёт не дольше ``ttl``
+    (``MANDAT_MEMORY_STORE_TTL_HOURS``, 24 часа): лишнее и старое убирает ``trim`` — самое старое первым, вместе с
+    разбором. API пишет каждое такое вытеснение в журнал."""
+
     name = "memory"
 
     def ping(self) -> None:
         return None
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_total: int | None = None, ttl_seconds: float | None = None) -> None:
+        self.max_total = max_total or int(_env_number("MANDAT_MEMORY_STORE_MAX_REPORTS", MEMORY_MAX_REPORTS))
+        self.ttl = ttl_seconds or _env_number("MANDAT_MEMORY_STORE_TTL_HOURS", MEMORY_TTL_SECONDS / 3600) * 3600
+        self._written: dict[str, float] = {}
         self._lock = threading.Lock()
         self._hits: dict[str, deque[float]] = {}
         self._reports: OrderedDict[str, tuple[dict[str, Any], str]] = OrderedDict()
@@ -285,6 +315,7 @@ class MemoryStore:
                 raise ReportQuotaExceeded(owner, max_reports)
             self._reports.pop(case_id, None)
             self._reports[case_id] = (report, owner)
+            self._written[case_id] = time.time()
 
     def room(self, owner: str, case_id: str, max_reports: int) -> bool:
         with self._lock:
@@ -369,6 +400,7 @@ class MemoryStore:
                 raise ReportQuotaExceeded(pend.owner, max_reports)
             self._reports.pop(case_id, None)
             self._reports[case_id] = (pend.report, pend.owner)
+            self._written[case_id] = now
             if evicted is not None:
                 evicted.extend(gone)
             if pend.idem is not None:
@@ -388,7 +420,33 @@ class MemoryStore:
     def erase(self, case_id: str) -> bool:
         with self._lock:
             self._pending.pop(case_id, None)
+            self._written.pop(case_id, None)
             return self._reports.pop(case_id, None) is not None
+
+    def _forget(self, case_id: str) -> bool:
+        self._pending.pop(case_id, None)
+        self._reviews.pop(case_id, None)
+        self._written.pop(case_id, None)
+        return self._reports.pop(case_id, None) is not None
+
+    def forget(self, case_id: str) -> bool:
+        with self._lock:
+            return self._forget(case_id)
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        now = time.time() if now is None else now
+        gone: list[tuple[str, str]] = []
+        with self._lock:
+            for case_id in list(self._reports):
+                if now - self._written.get(case_id, now) <= self.ttl:
+                    break  # порядок словаря — порядок записи: дальше только свежие
+                self._forget(case_id)
+                gone.append((case_id, "ttl"))
+            while len(self._reports) > self.max_total:
+                case_id = next(iter(self._reports))
+                self._forget(case_id)
+                gone.append((case_id, "cap"))
+        return gone
 
     def pending(self, case_id: str) -> Pending | None:
         with self._lock:
@@ -716,6 +774,15 @@ class SQLiteStore:
         # Занятый читателями файл обрежется на следующей контрольной точке; удаление от этого не отменяется.
         self._db().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
         return found
+
+    def forget(self, case_id: str) -> bool:
+        with self._tx() as db:
+            db.execute("DELETE FROM pending WHERE case_id = ?", (case_id,))
+            db.execute("DELETE FROM reviews WHERE case_id = ?", (case_id,))
+            return db.execute("DELETE FROM reports WHERE case_id = ?", (case_id,)).rowcount == 1
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        return []  # файл на диске: предел — квота владельца, место — забота банка
 
     @staticmethod
     def _pending_row(row: Any) -> Pending:
@@ -1149,6 +1216,17 @@ class RedisStore:
 
     def erase(self, case_id: str) -> bool:
         return bool(self._erase(keys=[self.prefix], args=[case_id]))
+
+    def forget(self, case_id: str) -> bool:
+        found = self.erase(case_id)
+        pipe = self.r.pipeline()
+        pipe.delete(f"{self.prefix}review:{case_id}")
+        pipe.srem(f"{self.prefix}reviews", case_id)
+        pipe.execute()
+        return found
+
+    def trim(self, now: float | None = None) -> list[tuple[str, str]]:
+        return []  # Redis держит память сам (maxmemory); предел отчётов — квота владельца
 
     def _pending_from(self, case_id: str, raw: Any) -> Pending | None:
         if raw is None:

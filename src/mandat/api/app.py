@@ -472,6 +472,13 @@ class Guard:
         await self.app(scope, replay, secured)
 
 
+# Почему кейс ушёл из хранилища не по квоте владельца: предел памяти стенда и сессии консоли (запись ``evict_case``).
+GONE_REASONS = {
+    "ttl": "отчёт старше срока хранения в памяти",
+    "cap": "предел отчётов в памяти: вытеснен самый старый кейс",
+    "session": "сессия консоли стенда закончилась: её кейсы удалены",
+    "dropped": "кейс вышел из списка сессии консоли стенда",
+}
 # Квота отчётов одного пользователя в хранилище. Без потолка поток POST /v1/cases съедает память (OWASP API4:2023);
 # потолок на владельца, а не общий, иначе один пользователь вытеснял бы чужие кейсы и опустошал очередь разбора.
 MAX_REPORTS = 1000
@@ -907,6 +914,7 @@ def create_app(
         if not committed:
             raise HTTPException(409, "запись вытеснена другой попыткой: повторите запрос")
         journal_evictions(evicted, principal.name, principal.role, case_id)
+        trim_store()
         registry_after(case_id, report, principal)
         # Кейс без автоматического решения сразу встаёт в очередь разбора. При replace=true разбор начинается
         # заново по новому отчёту: прежний разбор уходит в «superseded» и в журнал (review_reset).
@@ -1017,6 +1025,50 @@ def create_app(
                 )
             except (ValueError, OSError, journal.JournalKeyMissing) as exc:
                 log.warning("evict_journal_failed case_id=%s error=%s", scrub(gone), type(exc).__name__)
+
+    def journal_gone(gone: list[tuple[str, str]], actor: str) -> None:
+        """Кейсы, которые ушли из хранилища не по квоте владельца, — в журнал (``evict_case``) с причиной.
+
+        Хранилище их уже удалило: сбой журнала удаления не отменяет, а уходит в журнал сервера.
+        """
+        for case_id, cause in gone:
+            if audit_log is None:
+                log.warning("report_evicted case_id=%s cause=%s", scrub(case_id), cause)
+                continue
+            try:
+                journal.append(
+                    audit_log,
+                    action="evict_case",
+                    actor=actor,
+                    role="system",
+                    case_id=case_id,
+                    reason=GONE_REASONS[cause],
+                    details={"via": "api", "cause": cause},
+                )
+            except (ValueError, OSError, journal.JournalKeyMissing) as exc:
+                log.warning("evict_journal_failed case_id=%s error=%s", scrub(case_id), type(exc).__name__)
+
+    def trim_store() -> None:
+        """Предел хранилища в памяти (``MemoryStore.trim``): старое и лишнее уходит, каждое вытеснение — в журнал."""
+        try:
+            gone = shared.trim()
+        except Exception as exc:  # noqa: BLE001 — уборка памяти не меняет ответ на запрос
+            log.warning("store_trim_failed error=%s", type(exc).__name__)
+            return
+        journal_gone(gone, "memory-store")
+
+    def forget_cases(case_ids: list[str], cause: str) -> None:
+        """Консоль стенда: кейсы сессии, которая закончилась или вытеснила их из своего списка, уходят целиком."""
+        gone: list[tuple[str, str]] = []
+        for case_id in dict.fromkeys(case_ids):
+            try:
+                if shared.forget(case_id):
+                    gone.append((case_id, cause))
+            except Exception as exc:  # noqa: BLE001 — уборка памяти не меняет ответ на запрос
+                log.warning("forget_failed case_id=%s error=%s", scrub(case_id), type(exc).__name__)
+        journal_gone(gone, "stand-sessions")
+
+    app.state.forget_cases = forget_cases
 
     def seed_review(case_id: str, report: dict[str, Any], principal: Principal) -> None:
         fresh = review_api.initial(case_id, report, principal.name)

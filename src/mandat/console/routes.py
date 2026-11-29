@@ -99,6 +99,9 @@ EVAL_CACHE_SECONDS = 600.0
 MODEL_DEADLINE_SECONDS = 8.0
 # Удостоверений на одну сессию: каждое — запись в реестре статусов стенда.
 DBO_PER_SESSION = 20
+# Квоты адреса за час (Sessions.spend): новые сессии адреса не обходят квоты одной сессии.
+DBO_PER_CLIENT_HOUR = 60
+DRAFTS_PER_CLIENT_HOUR = 30
 REVIEW_ACTIONS = {"open": "reviewer", "request_docs": "reviewer", "accept": "reviewer", "reject": "reviewer"}
 REVIEW_ACTIONS |= {"close": "reviewer", "appeal": "operator"}
 # Реестр заключений: черновик пишет оператор сессии, утверждает и отзывает юрист сессии (два разных лица).
@@ -264,6 +267,21 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
     async def console_problem(request: Request, exc: ConsoleProblem) -> JSONResponse:
         return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=exc.headers)
 
+    def forget(case_ids: list[str], cause: str) -> None:
+        """Кейсы, которых больше не видит ни одна сессия, уходят из хранилища API целиком (``api/app.py``)."""
+        drop = getattr(app.state, "forget_cases", None)
+        if case_ids and drop is not None:
+            drop(case_ids, cause)
+
+    sessions.on_drop = lambda gone: forget(gone.case_ids(), "session")
+
+    def remember(session: Session, case_id: str, title: str, source: Any) -> None:
+        forget(sessions.remember(session, case_id, title, source), "dropped")
+
+    def quota(request: Request, kind: str, limit: int, what: str) -> None:
+        if not sessions.spend(_client(request), kind, limit):
+            raise ConsoleProblem(429, f"с одного адреса не больше {limit} {what} в час", {"Retry-After": "600"})
+
     def limited(request: Request, bucket: str, per_min: int) -> None:
         if not store.allow(f"console:{bucket}:{_client(request)}", per_min):
             raise ConsoleProblem(429, "слишком часто: повторите через минуту", {"Retry-After": "60"})
@@ -356,7 +374,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         fresh = found is None
         if found is None:
             limited(request, "session", SESSION_PER_MIN)
-            found = sessions.create()
+            found = sessions.create(_client(request))
         state, _ = model_client()
         response = JSONResponse(
             {
@@ -408,7 +426,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if not reply.ok:
             return passthrough(reply)
         report = reply.json()
-        session.remember(str(report["case_id"]), title, source)
+        remember(session, str(report["case_id"]), title, source)
         return JSONResponse({**summary(report), "title": title, "elapsed_ms": elapsed, "cases": session.cases})
 
     @app.get(f"{PREFIX}/api/report/{{case_id}}", include_in_schema=False)
@@ -531,6 +549,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             raise ConsoleProblem(422, "вывод: no_restriction или threshold; основание — непустой текст")
         if session.drafts >= REGISTRY_DRAFTS_PER_SESSION:
             raise ConsoleProblem(429, f"в одной сессии не больше {REGISTRY_DRAFTS_PER_SESSION} черновиков")
+        quota(request, "drafts", DRAFTS_PER_CLIENT_HOUR, "черновиков заключений")
         client = registry_client()
         until = bank_today()
         payload = {
@@ -558,7 +577,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         if not reply.ok:
             return passthrough(reply)
         report = reply.json()
-        session.remember(str(report["case_id"]), "Реестр: кейс 01_ok в строгом профиле", {"demo": REGISTRY_CASE})
+        remember(session, str(report["case_id"]), "Реестр: кейс 01_ok в строгом профиле", {"demo": REGISTRY_CASE})
         charter = [f for f in report.get("findings") or [] if str(f.get("rule_id")).startswith("R-CHR")]
         return JSONResponse(
             {
@@ -598,6 +617,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
         await json_body(request)
         if session.issued >= DBO_PER_SESSION:
             raise ConsoleProblem(429, f"в одной сессии не больше {DBO_PER_SESSION} удостоверений")
+        quota(request, "dbo", DBO_PER_CLIENT_HOUR, "удостоверений")
         reply = await api(session, "operator", "POST", "/v1/cases", rebased_today(demo_manifest(DBO_CASE)))
         if not reply.ok:
             return passthrough(reply)
@@ -624,7 +644,7 @@ def mount(app: FastAPI, *, sessions: Sessions, store: Store, issuer: DemoIssuer,
             operation=str(operation["code"]),
             operation_date=str(operation["date"]),
         )
-        session.remember(str(report["case_id"]), "ДБО: платёж сегодня", {"demo": DBO_CASE})
+        remember(session, str(report["case_id"]), "ДБО: платёж сегодня", {"demo": DBO_CASE})
         return JSONResponse(
             {
                 **summary(report),
