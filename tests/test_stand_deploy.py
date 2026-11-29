@@ -488,3 +488,24 @@ def test_backup_units_and_settings():
     assert "systemctl start mandat-stand-restore-check.service" in text
     assert '[[ "$key" =~ ^age1[0-9a-z]{58}$ ]]' in text and "apt-get install -y -qq age" in text
     assert "MANDAT_STAND_BACKUP_UPLOAD работает только с MANDAT_STAND_BACKUP_AGE_RECIPIENT" in text
+
+
+def test_failed_first_nginx_config_restores_the_site_links(tmp_path):
+    """Первая выкладка без прежнего сайта: после отказа nginx -t ссылка на снятый сайт не остаётся, default возвращается
+    (прогон выкладки нашёл nginx, который после такого возврата не проходил nginx -t)."""
+    text = _text()
+    block = text[text.index("NGINX_SAVED=$(mktemp -d)") : text.index('mkdir -p "$BANNED_DIR"\ncat > "$LIMITS_CONF"')]
+    enabled = tmp_path / "enabled"
+    enabled.mkdir()
+    (enabled / "default").symlink_to("/etc/nginx/sites-available/default")
+    harness = (
+        "set -euo pipefail\n"
+        f"LIMITS_CONF={tmp_path}/limits.conf GATEWAY_CONF={tmp_path}/gateway.conf SITE={tmp_path}/site\n"
+        + block.replace("/etc/nginx/sites-enabled", str(enabled))
+        + f'echo new > "$SITE"; ln -sf "$SITE" {enabled}/mandat-stand; rm -f {enabled}/default\n'
+        + "nginx_restore\n"
+    )
+    out = _bash(harness)
+    assert out.returncode == 0, out.stderr
+    assert sorted(p.name for p in enabled.iterdir()) == ["default"] and not (tmp_path / "site").exists()
+    assert os.readlink(enabled / "default") == "/etc/nginx/sites-available/default"

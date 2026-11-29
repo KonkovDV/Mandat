@@ -895,10 +895,19 @@ NGINX_SAVED=$(mktemp -d)
 for conf in "$LIMITS_CONF" "$GATEWAY_CONF" "$SITE"; do
   if [ -f "$conf" ]; then cp -p "$conf" "$NGINX_SAVED/"; fi
 done
+# Ссылки sites-enabled — тоже: первая выкладка без прежнего сайта не оставит ссылку в пустоту, а снятый сайт
+# default вернётся.
+for link in mandat-stand default; do
+  if [ -L "/etc/nginx/sites-enabled/$link" ]; then cp -P "/etc/nginx/sites-enabled/$link" "$NGINX_SAVED/enabled-$link"; fi
+done
 nginx_restore() {
-  local conf
+  local conf link
   for conf in "$LIMITS_CONF" "$GATEWAY_CONF" "$SITE"; do
     if [ -f "$NGINX_SAVED/$(basename "$conf")" ]; then cp -p "$NGINX_SAVED/$(basename "$conf")" "$conf"; else rm -f "$conf"; fi
+  done
+  for link in mandat-stand default; do
+    rm -f "/etc/nginx/sites-enabled/$link"
+    if [ -L "$NGINX_SAVED/enabled-$link" ]; then cp -P "$NGINX_SAVED/enabled-$link" "/etc/nginx/sites-enabled/$link"; fi
   done
 }
 mkdir -p "$BANNED_DIR"
