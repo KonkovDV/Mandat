@@ -55,6 +55,8 @@ jobs:
       - run: python scripts/lint_claims.py
       - run: python scripts/sync_evidence_marks.py --check
       - run: python scripts/build_evidence.py --verify-source
+      # Число тестов в evidence.json — то же, что получил этот прогон, а не переписанное вручную.
+      - run: python scripts/build_evidence.py --verify-run var/junit.xml
       - run: python scripts/check_links.py
       - name: workflow lint (actionlint, release pinned by SHA-256)
         if: matrix.python == '3.12'
