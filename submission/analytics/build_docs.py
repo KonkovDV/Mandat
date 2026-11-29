@@ -131,6 +131,8 @@ def evidence() -> dict:
         "auto_risk_upper": sc["auto_risk_upper95"],
         "abstention": sc["abstention_rate"],
         "strict_coverage": ev["synthetic_corpus_strict"]["coverage"],
+        "strict_agreement": ev["synthetic_corpus_strict"]["agreement"],
+        "strict_refute_recall": ev["synthetic_corpus_strict"]["refute_recall"],
         "holdout_mismatches": ev["synthetic_corpus_holdout"]["mismatches"],
         "n_recall": sc["n_for_recall_0_9_pm_0_05"],
         "chains": ev["subdelegation_property"]["chains"],
