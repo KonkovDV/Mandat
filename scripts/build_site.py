@@ -1279,8 +1279,13 @@ def _readiness_rows(evidence: dict) -> str:
     return "\n".join(rows)
 
 
+def _pct_or_dash(share: float | None, digits: int = 1) -> str:
+    return "—" if share is None else _num(share * 100, digits)
+
+
 def values(evidence: dict) -> dict[str, str]:
     corpus = evidence["synthetic_corpus"]
+    strict = evidence.get("synthetic_corpus_strict") or {}
     confirmed = corpus["confusion"].get("confirmed->confirmed", 0)
     negatives = corpus["cases"] - confirmed
     # Пока build_evidence прогоняет тесты, в evidence.json ещё нет их итога («tests»: null): страница
@@ -1302,7 +1307,14 @@ def values(evidence: dict) -> dict[str, str]:
         "negatives": _num(negatives),
         "false_confirmed": str(corpus["false_confirmed"]),
         "upper95": _num(corpus["false_confirmed_rate_upper95"] * 100, 1),
+        "upper95_types": _num(corpus["false_confirmed_rate_upper95_by_defect_type"] * 100, 1),
+        "negative_types": str(corpus["negative_defect_types"]),
         "refute_recall": _num(corpus["refute_recall"] * 100, 0),
+        # Строгий профиль: до подписи правил и подключения источников каждый кейс идёт человеку. Старый
+        # evidence.json без этих полей даёт прочерк, а не падение сборки.
+        "strict_agreement": _pct_or_dash(strict.get("agreement")),
+        "strict_refute_recall": _pct_or_dash(strict.get("refute_recall"), 0),
+        "strict_coverage": _pct_or_dash(strict.get("coverage"), 0),
         "auto_share": _num(corpus["coverage"] * 100, 1),
         "chains": _num(evidence["subdelegation_property"]["chains"]),
         "chains_word": _plural(evidence["subdelegation_property"]["chains"], "цепочка", "цепочки", "цепочек"),
