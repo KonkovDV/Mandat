@@ -13,17 +13,26 @@
 
 ## Зависимости
 
-Лицензии сверены по метаданным пакетов 13.10.2026.
+Лицензии сверены по метаданным пакетов 29.11.2026. Рантайм — пакеты из `requirements/runtime.lock`, которые ставятся в Docker-образ: копилефта среди них нет.
 
 | Пакет | Зачем | Лицензия |
 |---|---|---|
 | `defusedxml` | ядро | PSF |
-| `cryptography` | ядро | Apache-2.0 или BSD-3-Clause |
-| `fastapi`, `uvicorn` | extra `api` | MIT, BSD-3-Clause |
+| `cryptography`, `cffi`, `pycparser` | ядро | Apache-2.0 или BSD-3-Clause; MIT-0; BSD-3-Clause |
+| `fastapi`, `starlette`, `pydantic`, `pydantic_core`, `annotated-types`, `annotated-doc`, `typing-inspection` | extra `api` | MIT; BSD-3-Clause у `starlette` |
+| `uvicorn`, `h11`, `click`, `anyio`, `idna` | extra `api` | BSD-3-Clause; MIT у `h11` и `anyio` |
+| `typing_extensions` | extra `api` | PSF-2.0 |
+| `opentelemetry-api` | extra `api` | Apache-2.0 |
 | `redis` | extra `redis` | MIT |
-| `cedarpy` | extra `cedar`, только тесты | Apache-2.0 |
+| `cedarpy` | extra `cedar`, только тесты | Apache-2.0 (в метаданных пакета лицензия не указана, файл `LICENSE` в пакете — Apache-2.0) |
 | `pytest`, `ruff`, `mypy` | разработка | MIT |
 | `httpx`, `fakeredis` | разработка | BSD-3-Clause |
+
+Только для разработки и сборки, в поставку не входят:
+
+- `certifi`, `hypothesis`, `pathspec` — MPL-2.0, копилефт на уровне файла: код этих пакетов не меняется и не распространяется;
+- в сборке презентации `jszip` распространяется под двойной лицензией «MIT или GPL-3.0-or-later», выбрана MIT;
+- `sharp` — Apache-2.0, его `@img/sharp-libvips-*` — LGPL-3.0-or-later с динамическим подключением.
 
 Дерево Меркла построено по RFC 6962 и RFC 9162, списки статусов — по W3C Bitstring Status List v1.0.
 
