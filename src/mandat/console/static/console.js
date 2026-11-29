@@ -6,24 +6,39 @@
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const STATIC = "/console/static/";
   const NUM = new Intl.NumberFormat("ru-RU");
-  const PCT = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 
-  // Вердикт → цвет и кадр Анны рядом с последним результатом.
+  // Вердикт → цвет, кадр Анны, слово для заголовка и что оно значит для сотрудника.
   const VERDICT = {
-    confirmed: { cls: "ok", face: "ok" },
-    refuted: { cls: "no", face: "stop" },
-    needs_review: { cls: "review", face: "think" },
-    insufficient_data: { cls: "gap", face: "docs" },
+    confirmed: { cls: "ok", face: "ok", word: "Подтверждено", mean: "Документы подтверждают полномочие на эту операцию." },
+    refuted: { cls: "no", face: "stop", word: "Опровергнуто", mean: "Документы исключают полномочие на эту операцию." },
+    needs_review: { cls: "review", face: "think", word: "На разбор", mean: "Решает юрист: кейс встал в его очередь со сроком." },
+    insufficient_data: { cls: "gap", face: "docs", word: "Недостаточно данных", mean: "Источник не ответил или документа нет: банк запрашивает недостающее, а не говорит «да»." },
   };
+  // Статус проверки → цвет, значок, слово и порядок: сначала то, что требует внимания.
   const CHECK = {
-    ok: ["ok", "выполнено"],
-    fail: ["no", "не пройдено"],
-    refuted: ["no", "не пройдено"],
-    review: ["review", "на разбор"],
-    not_verified: ["gap", "нет данных"],
-    missing: ["gap", "нет данных"],
-    waived: ["info", "подключает пилот"],
-    not_applicable: ["gap", "не применяется"],
+    fail: ["no", "✕", "не пройдено", 0],
+    refuted: ["no", "✕", "не пройдено", 0],
+    review: ["review", "!", "на разбор", 1],
+    not_verified: ["gap", "?", "нет данных", 2],
+    missing: ["gap", "?", "нет данных", 2],
+    waived: ["info", "•", "подключает пилот", 3],
+    ok: ["ok", "✓", "выполнено", 4],
+    info_only: ["gap", "i", "только справка", 4],
+    not_applicable: ["gap", "–", "не применяется", 5],
+  };
+  // Что проверяет каждая группа: подсказка при наведении.
+  const CHECK_HINT = {
+    format: "МЧД читается и разбирается по формату ФНС.",
+    identity: "Доверитель, представитель и заявитель в документах совпадают с данными кейса.",
+    registry: "МЧД не отменена по данным реестра. На стенде статус приходит из кейса, реестр ФНС подключает пилот.",
+    term: "МЧД действует на дату операции.",
+    eio: "Доверенность выдал руководитель, записанный в ЕГРЮЛ на дату выдачи.",
+    coverage: "Полномочия в МЧД покрывают именно эту операцию.",
+    subdelegation: "Передоверие разрешено основной МЧД и действует вся цепочка.",
+    charter: "Ограничения устава: порог суммы, совместная подпись, одобрение крупной сделки.",
+    text: "Полномочия, записанные текстом, машина не толкует — их читает сотрудник.",
+    signature: "Электронную подпись МЧД проверяет сертифицированное СКЗИ банка — подключается в пилоте.",
+    bankruptcy: "Сведения о банкротстве из ЕФРСБ — подключаются в пилоте; на стенде приходят из кейса.",
   };
   const EFFECT = {
     refutes: ["no", "опровергает"],
@@ -41,6 +56,15 @@
     closed: ["gap", "закрыт"],
     auto_decided: ["ok", "решено автоматически"],
   };
+  const REVIEW_ACTION = {
+    create: "кейс поставлен в очередь",
+    open: "юрист взял кейс",
+    accept: "полномочие подтверждено",
+    reject: "отказ",
+    request_docs: "запрошены документы",
+    close: "кейс закрыт",
+    appeal: "жалоба клиента: кейс снова в очереди",
+  };
   const REASON = {
     open: "",
     accept: "Решение участников об одобрении сделки получено, ограничение устава выполнено",
@@ -49,7 +73,7 @@
     close: "",
     appeal: "Клиент оспаривает решение и прикладывает документы",
   };
-  const METHOD = { heuristic: "разбор текста", llm_advisory: "модель", deterministic: "правило" };
+  const METHOD = { heuristic: "найдено разбором текста", llm_advisory: "предложено моделью", deterministic: "правило" };
   const ALERT = {
     possible_takeover: "признаки захвата компании",
     eio_changed: "смена руководителя",
@@ -60,6 +84,12 @@
     joint_signature: "совместная подпись",
     large_deal_approval: "одобрение крупной сделки",
     unparsed_restriction: "ограничение без порога",
+  };
+  // Первая строка демо-кейсов: по кейсу на каждый из четырёх ответов.
+  const FEATURED = ["14_old_director_charter_cleared", "07_revoked", "09_charter_limit", "08_registry_unavailable"];
+  // Короткие названия для карточек, где полное название — описание теста; полное остаётся в подсказке.
+  const SHORT_TITLE = {
+    "14_old_director_charter_cleared": "Устав размечен, ограничений нет: смена руководителя — только сигнал",
   };
 
   const state = { session: null, demo: [], operations: [], today: "", upload: { poas: [], egrul: "" }, channel: "rest", decided: [] };
@@ -74,15 +104,42 @@
     while (node.firstChild) node.removeChild(node.firstChild);
     return node;
   }
-  function tag(kind, text) {
-    return el("span", "tag " + kind, text);
+  function tag(kind, text, hint) {
+    const node = el("span", "tag " + kind, text);
+    if (hint) node.title = hint;
+    return node;
+  }
+  // «НА РАЗБОР» → «На разбор»: подписи вердиктов приходят прописными, на странице — как в предложении.
+  function soft(label) {
+    const text = String(label || "");
+    return text ? text[0].toUpperCase() + text.slice(1).toLowerCase() : "";
+  }
+  function verdictWord(code, label) {
+    return (VERDICT[code] && VERDICT[code].word) || soft(label);
+  }
+  // Номер демо-кейса для людей: «09_charter_limit» → «№ 09».
+  function caseNo(name) {
+    const m = /^(\d+)_/.exec(String(name || ""));
+    return m ? "№ " + m[1] : String(name || "");
+  }
+  function shortTitle(c) {
+    return SHORT_TITLE[c.name] || c.title;
+  }
+  function demoTitle(name) {
+    const found = state.demo.find((c) => c.name === name);
+    return found ? caseNo(name) + " · " + shortTitle(found) : String(name);
+  }
+  // Название кейса в карточке вердикта: у демо-кейса — короткое, как на кнопке.
+  function displayTitle(title) {
+    const found = state.demo.find((c) => c.title === title);
+    return found ? shortTitle(found) : title;
   }
   function face(kind) {
     const img = el("img", "face");
     img.src = STATIC + "anna-" + kind + "-160.webp";
     img.alt = "";
-    img.width = 46;
-    img.height = 46;
+    img.width = 52;
+    img.height = 52;
     img.setAttribute("aria-hidden", "true");
     img.decoding = "async";
     return img;
@@ -93,25 +150,50 @@
     card.prepend(face(kind));
   }
   function rub(value) {
-    return value === null || value === undefined ? "—" : NUM.format(value) + " ₽";
+    return value === null || value === undefined || value === "" ? "—" : NUM.format(value) + " ₽";
+  }
+  function day(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
+    return m ? m[3] + "." + m[2] + "." + m[1] : String(value || "—");
+  }
+  function moment(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value || "") : date.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function hours(value) {
+    return String(value).replace(".", ",") + " ч";
   }
   function notice(text) {
-    const box = $("#notice");
-    box.textContent = text;
-    box.hidden = false;
+    $("#notice-text").textContent = text;
+    $("#notice").hidden = false;
     clearTimeout(notice.timer);
-    notice.timer = setTimeout(() => { box.hidden = true; }, 7000);
+    notice.timer = setTimeout(() => { $("#notice").hidden = true; }, 9000);
   }
+  $("#notice-close").addEventListener("click", () => { $("#notice").hidden = true; });
   function busy(button, on, label) {
     if (!button) return;
     if (on) {
       button.dataset.label = button.textContent;
-      button.textContent = label || "Выполняется…";
+      if (label) button.textContent = label;
       button.disabled = true;
+      button.setAttribute("aria-busy", "true");
     } else {
-      button.textContent = button.dataset.label || button.textContent;
+      if (button.dataset.label !== undefined && !button.querySelector("b")) button.textContent = button.dataset.label;
       button.disabled = false;
+      button.removeAttribute("aria-busy");
     }
+  }
+  function emptyState(title, text, action) {
+    const box = el("div", "empty");
+    box.append(el("b", "", title), el("p", "", text));
+    if (action) box.append(action);
+    return box;
+  }
+  function goButton(label, tab) {
+    const button = el("button", "btn small", label);
+    button.type = "button";
+    button.addEventListener("click", () => selectTab(tab, true));
+    return button;
   }
 
   async function call(method, path, body, retried) {
@@ -124,13 +206,13 @@
     try {
       response = await fetch(path, options);
     } catch (e) {
-      return { ok: false, status: 0, data: { detail: "сервер стенда не отвечает" } };
+      return { ok: false, status: 0, data: { detail: "сервер стенда не отвечает — проверьте связь и повторите" } };
     }
     let data;
     try {
       data = await response.json();
     } catch (e) {
-      data = { detail: "ответ сервера не JSON" };
+      data = { detail: "сервер ответил не в формате JSON" };
     }
     if (response.status === 401 && !retried && path !== "/console/api/session") {
       await openSession();
@@ -141,36 +223,104 @@
   function problemText(reply) {
     const detail = reply.data && reply.data.detail;
     if (typeof detail === "string") return detail;
-    return "запрос не выполнен (" + reply.status + ")";
+    return "запрос не выполнен (код " + reply.status + ")";
   }
 
-  // --- сессия и шапка -------------------------------------------------------------------------------------------
+  // --- шапка: сессия и модель с подсказками ----------------------------------------------------------------------
+  function popRows(rows) {
+    const dl = el("dl");
+    rows.forEach(([k, v]) => dl.append(el("dt", "", k), el("dd", "", v)));
+    return dl;
+  }
+  function renderSessionPop(s) {
+    const pill = $("#pill-session");
+    $(".pill-text", pill).textContent = "Ваша сессия";
+    pill.classList.add("on");
+    const limits = s.limits || {};
+    const life = limits.idle_hours
+      ? "Закрывается после " + hours(limits.idle_hours) + " без действий и не позже чем через " + hours(limits.lifetime_hours) + " после открытия. Тогда её кейсы стираются со стенда."
+      : "Сессия ограничена по времени: когда она закрывается, её кейсы стираются со стенда.";
+    pill.title = "Ваша сессия: кейсы видны только в этом браузере. " + life;
+    const body = clear($("#pop-session-body"));
+    body.append(
+      el("p", "", "Отдельная сессия этого браузера. Проверенные кейсы, очередь юриста и удостоверения ДБО видны только в ней — другие посетители стенда их не видят."),
+      el("p", "", life),
+      popRows([
+        ["Роли", "оператор, юрист и система ДБО — без прав администратора и удаления"],
+        ["Кейсов", "до " + (limits.max_cases || 30) + ", новые вытесняют самые старые"],
+        ["Номер", s.session],
+      ]),
+      el("p", "fine", "Реестр заключений на вкладке «Юрист» общий для всего стенда. Не вносите настоящие персональные данные."),
+    );
+  }
+  function renderModelPop(m) {
+    const pill = $("#pill-model");
+    const paused = !!(m.enabled && m.paused);
+    pill.classList.toggle("on", !!m.enabled && !paused);
+    pill.classList.toggle("paused", paused);
+    $(".pill-text", pill).textContent = m.enabled ? m.label + (paused ? " · пауза" : "") : "Модель не подключена";
+    pill.title = m.enabled
+      ? m.label + " читает только строки устава о полномочиях и предлагает факты с цитатой. Вердикт выносят правила."
+      : "Модель не подключена: пояснение собирается из фактов отчёта.";
+    const body = clear($("#pop-model-body"));
+    if (!m.enabled) {
+      body.append(
+        el("p", "", "Модель не подключена: консультант собирает пояснение из фактов отчёта и разбора устава. Вердикт от этого не меняется."),
+        el("p", "fine", "Банк подключает свою модель адресом OpenAI-совместимого API — в контуре банка, без внешней сети."),
+      );
+      return;
+    }
+    body.append(
+      popRows([["Модель", m.label], ["Площадка", m.provider || "—"]]),
+      el("p", "", "Что делает: читает устав и предлагает факты об ограничениях полномочий — например, порог одобрения сделки — с дословной цитатой."),
+      el("p", "", "Что получает: только строки устава о полномочиях, ФИО и реквизиты заменены метками."),
+      el("p", "", "Чего не делает: не выносит вердикт. Каждый её факт проходит шлюз цитаты, а вердикт считают правила — справка его не меняет."),
+    );
+    if (paused) body.append(el("p", "callout", soft(m.note) + ". Пока пауза, пояснение собирается из фактов отчёта."));
+  }
+  function setupPopover(pillId, popId) {
+    const pill = $(pillId);
+    const pop = $(popId);
+    pill.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const open = pop.hidden;
+      closePopovers();
+      pop.hidden = !open;
+      pill.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    pop.addEventListener("click", (event) => event.stopPropagation());
+  }
+  function closePopovers(focusBack) {
+    [["#pill-session", "#pop-session"], ["#pill-model", "#pop-model"]].forEach(([p, q]) => {
+      if (!$(q).hidden && focusBack) $(p).focus();
+      $(q).hidden = true;
+      $(p).setAttribute("aria-expanded", "false");
+    });
+  }
+  setupPopover("#pill-session", "#pop-session");
+  setupPopover("#pill-model", "#pop-model");
+  document.addEventListener("click", () => closePopovers());
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closePopovers(true); });
+
   async function openSession() {
     const reply = await call("POST", "/console/api/session", {}, true);
     if (!reply.ok) {
-      notice("Сессия консоли не открыта: " + problemText(reply));
+      $(".pill-text", $("#pill-session")).textContent = "Сессия не открыта";
+      notice("Сессия консоли не открыта: " + problemText(reply) + ". Обновите страницу через минуту.");
       return;
     }
     state.session = reply.data;
-    const pill = $("#pill-session");
-    pill.textContent = "сессия " + reply.data.session;
-    pill.classList.add("on");
-    const model = $("#pill-model");
-    model.classList.toggle("on", reply.data.model.enabled);
-    model.textContent = reply.data.model.enabled
-      ? "модель: " + reply.data.model.model + (reply.data.model.paused ? " · пауза" : "")
-      : "модель: не подключена";
-    model.title = reply.data.model.note || "";
-    const roles = reply.data.principals.map((p) => p.name).join(", ");
-    $("#foot-principals").textContent =
-      "Стенд на вымышленных данных, профиль demo. Учётные записи вашей сессии: " + roles +
-      " — оператор, юрист и система ДБО, без прав администратора и удаления.";
-    if (reply.data.commit) $("#foot-principals").textContent += " Сборка " + reply.data.commit.slice(0, 12) + ".";
-    $("#consult-model").disabled = !reply.data.model.enabled;
-    $("#consult-model").checked = reply.data.model.enabled;
-    $("#consult-model-note").textContent = reply.data.model.enabled
-      ? "Модель " + reply.data.model.model + " на " + reply.data.model.host + ": получает только обезличенные строки устава."
-      : "Модель не подключена: консультант отвечает по фактам отчёта и разбору устава. Модель банка подключается на пилоте настройкой адреса.";
+    renderSessionPop(reply.data);
+    renderModelPop(reply.data.model);
+    const foot = $("#foot-principals");
+    foot.textContent = "Стенд на вымышленных данных, профиль demo. У вашей сессии три учётные записи — оператор, юрист и система ДБО — без прав администратора и удаления.";
+    if (reply.data.commit) foot.textContent += " Сборка " + reply.data.commit.slice(0, 12) + ".";
+    const m = reply.data.model;
+    $("#consult-model").disabled = !m.enabled;
+    $("#consult-model").checked = m.enabled;
+    $("#consult-model-note").textContent = m.enabled
+      ? m.label + " (" + (m.provider || "площадка модели") + ") получает только строки устава о полномочиях — с метками вместо ФИО."
+      : "Модель не подключена: консультант отвечает по фактам отчёта и разбору устава. Банк подключает свою модель на пилоте.";
     updateCaseSelect(reply.data.cases);
   }
   function updateCaseSelect(cases) {
@@ -178,13 +328,13 @@
     state.session.cases = cases;
     const select = clear($("#consult-case"));
     if (!cases.length) {
-      select.append(el("option", "", "сначала проверьте кейс на вкладке «Проверка»"));
+      select.append(el("option", "", "Сначала проверьте кейс на вкладке «Проверка»"));
       select.disabled = true;
       return;
     }
     select.disabled = false;
     cases.forEach((c) => {
-      const option = el("option", "", c.title + " · " + c.case_id);
+      const option = el("option", "", c.title + " · …" + String(c.case_id).slice(-6));
       option.value = c.case_id;
       select.append(option);
     });
@@ -201,6 +351,7 @@
       button.tabIndex = on ? 0 : -1;
       $("#" + tab).hidden = !on;
       if (on && focus) button.focus();
+      if (on) button.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     if (name === "review") { loadQueue(); loadRegistry(); }
@@ -209,9 +360,14 @@
     const button = $("#tab-" + tab);
     button.addEventListener("click", () => selectTab(tab));
     button.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
-      selectTab(TABS[(index + step) % TABS.length], true);
+      let next = null;
+      if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
+      if (event.key === "ArrowLeft") next = (index + TABS.length - 1) % TABS.length;
+      if (event.key === "Home") next = 0;
+      if (event.key === "End") next = TABS.length - 1;
+      if (next === null) return;
+      event.preventDefault();
+      selectTab(TABS[next], true);
     });
   });
   window.addEventListener("hashchange", () => selectTab(location.hash.slice(1)));
@@ -224,20 +380,29 @@
   });
 
   // --- «Проверка» -----------------------------------------------------------------------------------------------
+  function caseButton(c) {
+    const button = el("button", "case-btn");
+    button.type = "button";
+    button.dataset.name = c.name;
+    const v = VERDICT[c.expected] || VERDICT.insufficient_data;
+    button.title = c.title + ". Нажмите, чтобы проверить.";
+    const foot = el("span", "foot-row");
+    foot.append(tag(v.cls, "ожидаем: " + verdictWord(c.expected, c.expected_label).toLowerCase()), el("span", "n", caseNo(c.name)));
+    button.append(el("span", "t", shortTitle(c)), el("span"), foot);
+    button.addEventListener("click", () => runCheck({ demo: c.name }, button));
+    return button;
+  }
   function renderDemo() {
-    const box = clear($("#demo-cases"));
+    const featured = clear($("#demo-featured"));
+    const others = clear($("#demo-cases"));
     const fill = clear($("#fill-demo"));
+    FEATURED.forEach((name) => {
+      const c = state.demo.find((d) => d.name === name);
+      if (c) featured.append(caseButton(c));
+    });
     state.demo.forEach((c) => {
-      const button = el("button", "case-btn");
-      button.type = "button";
-      const v = VERDICT[c.expected] || VERDICT.insufficient_data;
-      button.append(el("span", "t", c.title), el("span", "n", c.name));
-      const chips = el("span", "chips");
-      chips.append(tag(v.cls, "ожидается: " + c.expected_label));
-      button.append(chips);
-      button.addEventListener("click", () => runCheck({ demo: c.name }, button));
-      box.append(button);
-      const option = el("option", "", c.name + " — " + c.title);
+      if (!FEATURED.includes(c.name)) others.append(caseButton(c));
+      const option = el("option", "", caseNo(c.name) + " — " + shortTitle(c));
       option.value = c.name;
       fill.append(option);
     });
@@ -250,31 +415,37 @@
     $("#up-date").value = state.today;
   }
   async function runCheck(payload, button) {
-    if (button) button.setAttribute("aria-busy", "true");
+    if (button) {
+      if (button.getAttribute("aria-busy") === "true") return;
+      button.setAttribute("aria-busy", "true");
+    }
     const reply = await call("POST", "/console/api/check", payload);
     if (button) button.removeAttribute("aria-busy");
     if (!reply.ok) {
       notice("Проверка не выполнена: " + problemText(reply));
-      return;
+      return false;
     }
+    $$(".case-btn[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
+    if (button) button.setAttribute("aria-current", "true");
     const target = $("#check-result");
     const previous = target.firstElementChild;
     if (previous && previous.dataset.summary) pushHistory(JSON.parse(previous.dataset.summary));
     clear(target);
     renderReport(target, reply.data, $("#check"));
     updateCaseSelect(reply.data.cases);
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     explainLater(target, reply.data.case_id);
+    return true;
   }
   // Вторая фаза: пояснение консультанта догружается после карточки вердикта.
   async function explainLater(target, caseId) {
     const card = el("article", "card");
-    card.append(el("h2", "section-title", "Пояснение консультанта"), el("p", "pending", "готовим пояснение…"));
+    card.append(el("h2", "section-title", "Почему так — пояснение консультанта"), el("p", "pending", "Собираем пояснение из фактов отчёта…"));
     const verdictCard = target.firstElementChild;
     verdictCard.after(card);
     const model = !!(state.session && state.session.model.enabled);
     const reply = await call("POST", "/console/api/consult", { case_id: caseId, use_model: model });
-    clear(card).append(el("h2", "section-title", "Пояснение консультанта"));
+    clear(card).append(el("h2", "section-title", "Почему так — пояснение консультанта"));
     if (!reply.ok) {
       card.append(el("p", "note", "Пояснение не получено: " + problemText(reply) + ". Вердикт выше от него не зависит."));
       return;
@@ -283,69 +454,117 @@
     const list = el("ul", "plain");
     d.explanation.forEach((s) => list.append(el("li", "", s.text)));
     card.append(list);
-    let source = "Модель не подключена: пояснение собрано из фактов отчёта, каждая фраза ссылается на свой факт.";
-    if (d.advice && d.advice.error) source = d.advice.error[0].toUpperCase() + d.advice.error.slice(1) + ".";
-    else if (d.advice) source = "Справка модели по уставу" + (d.advice.cached ? " из кэша" : "") + ": шлюз принял фактов " + d.advice.accepted.length + " из " + d.advice.proposed + "; " + d.advice_label + ".";
+    let source = "Каждая фраза дословно взята из факта отчёта — модель здесь ничего не дописывает.";
+    if (d.advice && d.advice.error) source = soft(d.advice.error) + ". Вердикт от этого не меняется.";
+    else if (d.advice) source = "Справка модели по уставу" + (d.advice.cached ? " (из кэша)" : "") + ": шлюз принял фактов " + d.advice.accepted.length + " из " + d.advice.proposed + " — " + d.advice_label + ".";
     card.append(el("p", "fine", source));
+    const more = el("button", "btn small ghost", "Подробнее: факты, устав и справка модели");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      selectTab("consult", true);
+      $("#consult-case").value = caseId;
+      renderConsult(d);
+    });
+    card.append(more);
   }
   function pushHistory(item) {
     const box = $("#check-history");
     if (!box.firstChild) box.append(el("h2", "section-title", "Проверено в этой сессии"));
     const row = el("div", "item");
-    const v = VERDICT[item.verdict] || VERDICT.insufficient_data;
-    row.append(tag(v.cls, item.verdict_label), el("span", "", item.title), el("span", "id", item.case_id));
+    row.append(tag((VERDICT[item.verdict] || VERDICT.insufficient_data).cls, verdictWord(item.verdict, item.verdict_label)), el("span", "", displayTitle(item.title)), el("span", "id", "…" + String(item.case_id).slice(-6)));
     box.firstChild.after(row);
+  }
+  function checklist(checks) {
+    const rows = Object.entries(checks || {}).map(([key, c]) => {
+      const [cls, icon, word, order] = CHECK[c.status] || ["gap", "?", c.status, 6];
+      return { key, label: c.label, cls, icon, word, order };
+    });
+    rows.sort((a, b) => a.order - b.order);
+    const counts = {};
+    rows.forEach((r) => { if (r.cls !== "ok") counts[r.word] = (counts[r.word] || 0) + 1; });
+    const done = rows.filter((r) => r.cls === "ok").length;
+    const rest = Object.entries(counts).map(([w, n]) => w + " — " + n);
+    const head = el("p", "checks-head", "Проверки: выполнено " + done + " из " + rows.length + (rest.length ? " · " + rest.join(" · ") : ""));
+    const list = el("ul", "checklist");
+    rows.forEach((r) => {
+      const li = el("li", r.cls);
+      li.title = r.label + ": " + r.word + ". " + (CHECK_HINT[r.key] || "");
+      li.append(el("span", "ico", r.icon), el("span", "name", r.label), el("span", "st", r.word));
+      list.append(li);
+    });
+    return [head, list];
   }
   function renderReport(target, d, panel) {
     const v = VERDICT[d.verdict] || VERDICT.insufficient_data;
     const card = el("article", "card verdict " + v.cls);
     card.dataset.summary = JSON.stringify({ verdict: d.verdict, verdict_label: d.verdict_label, title: d.title, case_id: d.case_id });
     const body = el("div", "body");
-    body.append(el("p", "kicker", d.title || "Кейс"), el("p", "label-big", d.verdict_label));
-    if (d.objection) body.append(el("p", "", d.objection));
-    const meta = el("div", "meta");
+    body.append(el("p", "case-title", displayTitle(d.title) || "Кейс"), el("h2", "label-big", verdictWord(d.verdict, d.verdict_label)), el("p", "verdict-mean", v.mean));
+    if (d.objection_text) {
+      const reason = el("div", "reason");
+      const label = el("span", "reason-label", d.objection_label || "Главная причина");
+      reason.append(label, el("p", "", d.objection_text));
+      if (d.objection_rule) reason.append(el("span", "fine", "Правило " + d.objection_rule));
+      body.append(reason);
+    }
     const op = d.operation || {};
-    meta.append(
-      el("span", "", (d.organization && d.organization.name) || ""),
-      el("span", "", (op.name || op.code || "") + ", " + rub(op.amount_rub) + ", " + (op.date || "")),
-      el("span", "", "кейс " + d.case_id),
-    );
-    if (d.elapsed_ms !== undefined) meta.append(el("span", "", "ответ API за " + NUM.format(d.elapsed_ms) + " мс"));
-    body.append(meta);
-    const checks = el("div", "chips");
-    Object.values(d.checks || {}).forEach((c) => {
-      const [cls, word] = CHECK[c.status] || ["gap", c.status];
-      checks.append(tag(cls, c.label + ": " + word));
+    const facts = el("dl", "facts");
+    [
+      ["Организация", (d.organization && d.organization.name) || "—"],
+      ["Операция", op.name || op.code || "—"],
+      ["Сумма", rub(op.amount_rub)],
+      ["Дата операции", day(op.date)],
+    ].forEach(([k, val]) => {
+      const cell = el("div");
+      cell.append(el("dt", "", k), el("dd", "", val));
+      facts.append(cell);
     });
-    body.append(checks);
-    const link = el("a", "btn small", "Карточка сотрудника (HTML)");
+    body.append(facts);
+    body.append(...checklist(d.checks));
+    const actions = el("div", "actions");
+    const toReview = d.verdict === "needs_review" || d.verdict === "insufficient_data";
+    if (toReview) {
+      const queue = el("button", "btn primary small", "Открыть очередь юриста");
+      queue.type = "button";
+      queue.addEventListener("click", () => selectTab("review", true));
+      actions.append(queue);
+    }
+    const link = el("a", "btn small" + (toReview ? "" : " primary"), "Карточка для сотрудника ↗");
     link.href = d.report_url;
     link.target = "_blank";
     link.rel = "noopener";
-    const actions = el("div", "actions");
+    link.title = "Одна страница для операциониста: вердикт, причины, шаги и доказательства. Откроется в новой вкладке.";
     actions.append(link);
+    const meta = el("span", "fine", "кейс …" + String(d.case_id).slice(-6) + (d.elapsed_ms !== undefined ? " · ответ API за " + NUM.format(d.elapsed_ms) + " мс" : ""));
+    meta.title = "Номер кейса " + d.case_id;
+    actions.append(meta);
     body.append(actions);
     card.append(body);
     target.append(card);
     markLatest(panel, card, v.face);
-    target.append(evidenceCard(d.evidence || []));
     if ((d.next_steps || []).length) {
       const steps = el("article", "card");
-      steps.append(el("h2", "section-title", "Что сделать банку"));
-      const list = el("ul", "plain");
-      d.next_steps.forEach((s) => list.append(el("li", "", s.action + (s.unit ? " — " + s.unit : ""))));
+      steps.append(el("h2", "section-title", "Что сделать дальше"));
+      const list = el("ul", "steps-list");
+      d.next_steps.forEach((s) => {
+        const li = el("li");
+        li.append(el("span", "", s.action));
+        if (s.unit) li.append(tag("gap", s.unit, "Кто делает этот шаг"));
+        list.append(li);
+      });
       steps.append(list);
       target.append(steps);
     }
+    target.append(evidenceCard(d.evidence || []));
     const chain = el("article", "card");
-    chain.append(el("h2", "section-title", "Цепочка полномочий"));
+    chain.append(el("h2", "section-title", "Цепочка полномочий"), el("p", "sub", "От руководителя по ЕГРЮЛ к представителю: каждое звено — документ."));
     const links = el("ul", "plain");
     (d.chain || []).forEach((line) => links.append(el("li", "", line)));
-    if (!(d.chain || []).length) links.append(el("li", "", "доверенности нет: полномочие — у руководителя по ЕГРЮЛ"));
+    if (!(d.chain || []).length) links.append(el("li", "", "Доверенности нет: полномочие — у руководителя по ЕГРЮЛ."));
     chain.append(links);
     if ((d.stand || []).length) {
       const pilot = el("details");
-      pilot.append(el("summary", "", "Что подключает пилот"));
+      pilot.append(el("summary", "", "Граница стенда: что подключает пилот"));
       const list = el("ul", "plain");
       d.stand.forEach((line) => list.append(el("li", "", line)));
       pilot.append(list);
@@ -357,22 +576,23 @@
     const node = el("div", "finding");
     const head = el("div", "head");
     const [cls, word] = EFFECT[f.effect] || ["gap", f.effect];
-    head.append(tag(cls, word), el("span", "rule", f.rule_id + " · " + f.check));
+    head.append(tag(cls, word), el("span", "check-name", f.check), el("span", "rule", f.rule_id));
     node.append(head, el("p", "msg", f.message));
     const dl = el("dl", "src");
     (f.sources || []).forEach((s) => {
       const dd = el("dd");
       if (s.quote) dd.append(el("span", "", "«" + s.quote + "»"));
-      if (s.locator) dd.append(el("span", "loc", s.locator));
+      if (s.locator && s.locator !== "text") dd.append(el("span", "loc", s.locator));
+      if (!s.quote && (!s.locator || s.locator === "text")) dd.append(el("span", "", "документ целиком"));
       dl.append(el("dt", "", s.source), dd);
     });
     if (f.norm_ref) dl.append(el("dt", "", "Норма"), el("dd", "", f.norm_ref));
-    node.append(dl);
+    if (dl.childNodes.length) node.append(dl);
     return node;
   }
   function evidenceCard(rows) {
     const card = el("article", "card evidence");
-    card.append(el("h2", "section-title", "Доказательства: поле МЧД, запись ЕГРЮЛ, фраза устава, норма"));
+    card.append(el("h2", "section-title", "Доказательства"), el("p", "sub", "У каждой находки — источник: поле МЧД, запись ЕГРЮЛ, фраза устава — и норма закона."));
     const deciding = rows.filter((r) => r.effect !== "supports" && r.effect !== "info");
     const supporting = rows.filter((r) => r.effect === "supports");
     const first = deciding.concat(supporting).slice(0, Math.max(4, deciding.length));
@@ -397,12 +617,12 @@
   $("#up-poa").addEventListener("change", async (event) => {
     const files = Array.from(event.target.files || []).slice(0, 3);
     state.upload.poas = await Promise.all(files.map((f) => f.text()));
-    $("#up-poa-note").textContent = files.length ? files.map((f) => f.name).join(", ") : "файл не выбран";
+    $("#up-poa-note").textContent = files.length ? "Выбрано: " + files.map((f) => f.name).join(", ") : "До трёх файлов: основная МЧД и передоверие.";
   });
   $("#up-egrul").addEventListener("change", async (event) => {
     const file = (event.target.files || [])[0];
     state.upload.egrul = file ? await file.text() : "";
-    $("#up-egrul-note").textContent = file ? file.name : "файл не выбран";
+    $("#up-egrul-note").textContent = file ? "Выбрано: " + file.name : "Из неё берутся организация и руководитель.";
   });
   $("#up-charter-file").addEventListener("change", async (event) => {
     const file = (event.target.files || [])[0];
@@ -410,16 +630,19 @@
   });
   $("#fill-go").addEventListener("click", async () => {
     const name = $("#fill-demo").value;
+    const button = $("#fill-go");
+    busy(button, true, "Подставляем…");
     const reply = await call("GET", "/console/api/cases/" + encodeURIComponent(name));
+    busy(button, false);
     if (!reply.ok) {
-      notice(problemText(reply));
+      notice("Документы не подставлены: " + problemText(reply));
       return;
     }
     const d = reply.data;
     state.upload.poas = d.poas;
     state.upload.egrul = d.egrul;
-    $("#up-poa-note").textContent = "из демо-кейса " + name + ": МЧД " + d.poas.length;
-    $("#up-egrul-note").textContent = "из демо-кейса " + name;
+    $("#up-poa-note").textContent = "Из демо-кейса " + caseNo(name) + ": МЧД — " + d.poas.length;
+    $("#up-egrul-note").textContent = "Из демо-кейса " + caseNo(name);
     $("#up-charter").value = d.charter || "";
     $("#up-op").value = d.operation.code;
     $("#up-amount").value = d.operation.amount_rub || "";
@@ -428,9 +651,26 @@
     $("#up-inn").value = d.requester.inn || "";
     $("#up-snils").value = d.requester.snils || "";
     $("#up-registry").value = d.registry_status;
+    $("#up-status").textContent = "Документы демо-кейса " + caseNo(name) + " подставлены. Измените поле и нажмите «Проверить документы».";
   });
+  // Проверка формы до отправки: человеческие слова вместо имён полей API.
+  function uploadProblem() {
+    if (!state.upload.poas.length) return "добавьте файл МЧД или подставьте документы демо-кейса";
+    if (!state.upload.egrul) return "добавьте выписку ЕГРЮЛ в JSON";
+    if (!$("#up-name").value.trim()) return "укажите ФИО заявителя";
+    if (!/^\d{10}(\d{2})?$/.test($("#up-inn").value.trim())) return "ИНН заявителя — 10 или 12 цифр";
+    if (!$("#up-date").value) return "укажите дату операции";
+    return "";
+  }
   $("#upload-pane").addEventListener("submit", async (event) => {
     event.preventDefault();
+    const problem = uploadProblem();
+    $("#up-inn").setAttribute("aria-invalid", problem.startsWith("ИНН") ? "true" : "false");
+    if (problem) {
+      $("#up-status").textContent = "";
+      notice("Проверка не запущена: " + problem + ".");
+      return;
+    }
     const amount = parseInt($("#up-amount").value, 10);
     const payload = {
       upload: {
@@ -444,15 +684,16 @@
     };
     const button = $("#up-go");
     busy(button, true, "Проверяем…");
-    await runCheck(payload);
+    const done = await runCheck(payload);
     busy(button, false);
+    $("#up-status").textContent = done ? "Готово: ответ ниже." : "";
   });
 
   // --- «Консультант» --------------------------------------------------------------------------------------------
   $("#consult-go").addEventListener("click", async () => {
     const caseId = $("#consult-case").value;
     if (!caseId || $("#consult-case").disabled) {
-      notice("Сначала проверьте кейс на вкладке «Проверка»");
+      notice("Сначала проверьте кейс на вкладке «Проверка» — консультант объясняет уже вынесенный вердикт.");
       return;
     }
     const button = $("#consult-go");
@@ -465,31 +706,47 @@
     }
     renderConsult(reply.data);
   });
+  function factRef(id, index, facts) {
+    let label = "факт " + (index[id] || "?");
+    if (id === "verdict") label = "вердикт";
+    else if (id.startsWith("step:")) label = "шаг " + id.slice(5);
+    const node = el("span", "ref", label);
+    const fact = facts.find((f) => f.id === id);
+    node.title = fact ? fact.text : "Ссылка на факт отчёта";
+    return node;
+  }
   function renderConsult(d) {
     const target = clear($("#consult-result"));
     const head = el("article", "card");
     const chips = el("div", "chips");
-    chips.append(tag("info", "вердикт правил: " + d.verdict_label), tag("gap", "кейс " + d.case_id));
-    const paused = d.model.paused ? " Сейчас " + d.model.note + "." : "";
+    const verdictCode = Object.keys(VERDICT).find((k) => soft(d.verdict_label) === VERDICT[k].word);
+    chips.append(tag((VERDICT[verdictCode] || VERDICT.insufficient_data).cls, "Вердикт правил: " + soft(d.verdict_label).toLowerCase()), tag("gap", "кейс …" + String(d.case_id).slice(-6), "Номер кейса " + d.case_id));
+    const paused = d.model.paused ? " Сейчас: " + d.model.note + "." : "";
     head.append(chips, el("p", "note", d.model.enabled
-      ? "Модель " + d.model.model + " (" + d.model.host + ") подключена: её ответ — " + d.advice_label + "." + paused
+      ? d.model.label + " подключена: её ответ — " + d.advice_label + "." + paused
       : "Модель не подключена: ответ собран из фактов отчёта и разбора устава. На пилоте банк подключает свою модель адресом OpenAI-совместимого API."));
     target.append(head);
 
     const explain = el("article", "card");
     explain.append(el("h2", "section-title", d.question));
+    const index = {};
+    d.facts.filter((f) => f.id !== "verdict" && !f.id.startsWith("step:")).forEach((f, i) => { index[f.id] = i + 1; });
     const list = el("ul", "plain");
     d.explanation.forEach((s) => {
-      const li = el("li", "", s.text + " ");
-      s.fact_ids.forEach((id) => li.append(tag("info", id)));
+      const li = el("li", "", s.text);
+      s.fact_ids.forEach((id) => li.append(factRef(id, index, d.facts)));
       list.append(li);
     });
     explain.append(list);
-    explain.append(el("p", "fine", "Каждая фраза ссылается на факт отчёта; фраз отброшено шлюзом: " + d.explanation_dropped + "."));
+    explain.append(el("p", "fine", "Каждая фраза ссылается на факт отчёта — наведите на метку, чтобы увидеть его. Фраз отброшено шлюзом: " + d.explanation_dropped + "."));
     const facts = el("details");
-    facts.append(el("summary", "", "Факты отчёта, на которые ссылается пояснение: " + d.facts.length));
+    facts.append(el("summary", "", "Все факты отчёта: " + d.facts.length));
     const factList = el("ul", "plain");
-    d.facts.forEach((f) => factList.append(el("li", "", f.id + ": " + f.text)));
+    d.facts.forEach((f) => {
+      const li = el("li", "", f.text);
+      li.prepend(factRef(f.id, index, d.facts), document.createTextNode(" "));
+      factList.append(li);
+    });
     facts.append(factList);
     explain.append(facts);
     target.append(explain);
@@ -497,9 +754,9 @@
     const charter = el("article", "card");
     charter.append(el("h2", "section-title", "Устав: что нашёл разбор текста"));
     if (!d.charter.present) {
-      charter.append(el("p", "note", "Устава в кейсе нет: ограничения полномочий руководителя проверяет юрист по запросу документов."));
+      charter.append(el("p", "note", "Устава в кейсе нет: ограничения полномочий руководителя юрист проверит по запросу документов."));
     } else if (!d.charter.facts.length) {
-      charter.append(el("p", "note", "Шаблоны ограничений в тексте не найдены. Отсутствие находок не равно отсутствию ограничений: кейс с уставом без отметки юриста не подтверждается автоматически."));
+      charter.append(el("p", "note", "Шаблоны ограничений в тексте не нашли. Это не доказывает, что ограничений нет: кейс с уставом без заключения юриста автоматически не подтверждается."));
     } else {
       d.charter.facts.forEach((f) => charter.append(charterFact(f)));
     }
@@ -511,9 +768,10 @@
     const node = el("div", "finding");
     const head = el("div", "head");
     head.append(tag("info", CHARTER_KIND[f.kind] || f.kind));
-    if (f.value) head.append(el("span", "rule", rub(Number(f.value))));
-    head.append(el("span", "rule", "уверенность " + f.confidence + " · " + (METHOD[f.method] || f.method)));
-    node.append(head, el("p", "", "«" + f.quote + "»"), el("span", "fine", f.locator));
+    if (f.value) head.append(el("span", "check-name", rub(Number(f.value))));
+    head.append(el("span", "rule", "уверенность " + String(f.confidence).replace(".", ",") + " · " + (METHOD[f.method] || f.method)));
+    const where = /^text:(\d+)-(\d+)$/.exec(String(f.locator || ""));
+    node.append(head, el("p", "", "«" + f.quote + "»"), el("span", "fine", where ? "Знаки " + where[1] + "–" + where[2] + " текста устава" : f.locator));
     return node;
   }
   function adviceCard(a) {
@@ -523,12 +781,12 @@
     card.append(el("h2", "section-title", "Справка модели по уставу"), head);
     if (a.sent) {
       const sent = el("details");
-      sent.append(el("summary", "", "Что ушло в модель: только строки о полномочиях, ФИО и реквизиты заменены метками"));
+      sent.append(el("summary", "", "Что ушло в модель: только строки о полномочиях, ФИО и реквизиты — метками"));
       sent.append(el("pre", "", a.sent));
       card.append(sent);
     }
     if (a.error) {
-      card.append(el("p", "note", a.error + ". Вердикт и пояснение выше от модели не зависят."));
+      card.append(el("p", "note", soft(a.error) + ". Вердикт и пояснение выше от модели не зависят."));
       return card;
     }
     card.append(el("p", "", "Модель предложила фактов: " + a.proposed + ", шлюз принял: " + a.accepted.length + "."));
@@ -542,11 +800,11 @@
       card.append(dropped);
     }
     const verdict = el("div", "chips");
-    verdict.append(tag("info", "вердикт без справки: " + a.verdict_before), tag("info", "со справкой: " + a.verdict_after));
+    verdict.append(tag("info", "без справки: " + soft(a.verdict_before).toLowerCase()), tag("info", "со справкой: " + soft(a.verdict_after).toLowerCase()));
     verdict.append(tag(a.verdict_unchanged ? "ok" : "no", a.verdict_unchanged ? "вердикт не изменился" : "вердикт изменился"));
     card.append(verdict, el("p", "fine", a.cached
       ? "Ответ из кэша: этот обезличенный запрос модель уже читала, шлюз проверил её ответ заново."
-      : "Ответ модели за " + a.seconds + " с."));
+      : "Ответ модели за " + String(a.seconds).replace(".", ",") + " с."));
     return card;
   }
 
@@ -562,80 +820,96 @@
     const d = reply.data;
     const box = clear($("#gate-result"));
     const ok = d.rejected === d.planted && d.honest_passed === d.honest;
-    box.append(el("p", "label-big " + (ok ? "ok" : "no"), d.label));
+    box.append(el("p", "label-big " + (ok ? "ok" : "no"), soft(d.label)));
     const wrap = el("div", "scroll");
     const table = el("table");
     const head = el("tr");
-    ["Шлюз", "Ответ модели", "Ловушка или честный", "Итог"].forEach((h) => head.append(el("th", "", h)));
+    ["Что проверяет", "Ответ модели", "Ловушка или честный", "Итог"].forEach((h) => head.append(el("th", "", h)));
     table.append(head);
     d.rows.forEach((r) => {
       const row = el("tr");
       const verdict = el("td");
-      verdict.append(tag(r.passed ? "ok" : "no", r.passed ? "прошёл" : "отклонён"), el("div", "fine", r.reason));
-      row.append(el("td", "", r.gate), el("td", "", r.output), el("td", "", (r.honest ? "честный: " : "ловушка: ") + r.trap), verdict);
+      verdict.append(tag(r.passed ? "ok" : "no", r.passed ? "пропущен" : "отклонён"), el("div", "fine", r.reason));
+      row.append(el("td", "", r.gate === "устав" ? "факт устава" : "фразу пояснения"), el("td", "", r.output), el("td", "", (r.honest ? "честный: " : "ловушка: ") + r.trap), verdict);
       table.append(row);
     });
     wrap.append(table);
-    box.append(wrap, el("p", "fine", "Кейс " + d.case + ", вердикт правил " + d.verdict_label + ". Ответы подставлены, решения считает код шлюза."));
+    box.append(wrap, el("p", "fine", "Кейс " + caseNo(d.case) + ", вердикт правил — " + soft(d.verdict_label).toLowerCase() + ". Ответы подставлены, решения считает код шлюза."));
   });
 
   // --- «Юрист» --------------------------------------------------------------------------------------------------
-  $("#review-refresh").addEventListener("click", () => loadQueue());
-  async function loadQueue() {
+  $("#review-refresh").addEventListener("click", () => loadQueue(true));
+  async function loadQueue(manual) {
     if (!state.session) return;
+    const button = $("#review-refresh");
+    if (manual) busy(button, true, "Обновляем…");
     const reply = await call("GET", "/console/api/review");
+    if (manual) busy(button, false);
     const target = clear($("#review-queue"));
     if (!reply.ok) {
       target.append(el("p", "note", "Очередь не загружена: " + problemText(reply)));
       return;
     }
-    $("#review-who").textContent = "Юрист сессии: " + reply.data.reviewer;
+    $("#review-who").textContent = "Юрист вашей сессии";
+    $("#review-who").title = "Учётная запись " + reply.data.reviewer;
     if (!reply.data.items.length) {
-      target.append(el("p", "note", "Очередь пуста. Проверьте на вкладке «Проверка» кейс с вердиктом «на разбор» — например, сумму выше порога устава: он придёт сюда со сроком SLA."));
+      target.append(emptyState("Очередь пуста", "Проверьте на вкладке «Проверка» кейс с ответом «на разбор» — например, № 09, сумму выше порога устава. Он придёт сюда со сроком.", goButton("Перейти к проверке", "check")));
       return;
     }
     reply.data.items.forEach((item) => target.append(queueCard(item)));
   }
   function slaLine(item) {
     const line = el("div", "sla");
-    line.append(el("span", "", "приоритет " + (item.effective_priority || item.priority || "—")));
-    if (item.sla_hours) line.append(el("span", "", "SLA " + item.sla_hours + " ч"));
-    if (item.due_at) line.append(el("span", "", "срок " + new Date(item.due_at).toLocaleString("ru-RU")));
-    if (item.overdue) line.append(el("span", "overdue", "просрочен, приоритет поднят"));
+    const priority = el("span", "", "приоритет " + (item.effective_priority || item.priority || "—"));
+    priority.title = "P1 — самый срочный: риск захвата или передоверие; P2 — разбор; P3 — недостаточно данных.";
+    line.append(priority);
+    if (item.sla_hours) line.append(el("span", "", "срок на решение " + item.sla_hours + " ч"));
+    if (item.due_at) line.append(el("span", "", "до " + moment(item.due_at)));
+    if (item.overdue) line.append(el("span", "overdue", "просрочен — приоритет поднят"));
     return line;
   }
   function queueCard(item) {
     const card = el("article", "card queue-item");
     const head = el("div", "chips");
     const [cls, word] = REVIEW_STATE[item.state] || ["gap", item.state];
-    head.append(tag(cls, word), el("span", "fine", "кейс " + item.case_id + " · версия " + item.version));
+    const version = el("span", "fine", "кейс …" + String(item.case_id).slice(-6) + " · версия " + item.version);
+    version.title = "Номер версии защищает от двойного решения: действие с устаревшей версией не примут.";
+    head.append(tag(cls, word), version);
     card.append(el("p", "msg", item.title), head, slaLine(item));
-    const reason = el("input");
-    reason.type = "text";
-    reason.maxLength = 300;
-    reason.setAttribute("aria-label", "Основание решения");
     const actions = el("div", "actions");
+    let reason = null;
+    if (item.state === "in_review") {
+      const row = el("div", "row");
+      const id = "reason-" + item.case_id;
+      const label = el("label", "", "Основание решения");
+      label.htmlFor = id;
+      reason = el("input");
+      reason.id = id;
+      reason.type = "text";
+      reason.maxLength = 300;
+      reason.placeholder = REASON.accept;
+      row.append(label, reason, el("span", "fine", "Пустое поле — подставится основание по умолчанию. Оно пишется в журнал."));
+      card.append(row);
+    }
     const add = (action, label, primary) => {
       const button = el("button", "btn small" + (primary ? " primary" : ""), label);
       button.type = "button";
-      button.addEventListener("click", () => act(item, action, reason.value || REASON[action], button));
-      button.addEventListener("focus", () => { if (!reason.value) reason.placeholder = REASON[action] || "основание"; });
+      button.addEventListener("click", () => act(item, action, (reason && reason.value) || REASON[action], button));
+      if (reason) button.addEventListener("focus", () => { if (!reason.value) reason.placeholder = REASON[action] || "основание"; });
       actions.append(button);
     };
     if (item.state === "queued") add("open", "Взять в работу", true);
     if (item.state === "docs_requested") add("open", "Документы получены — взять снова", true);
     if (item.state === "in_review") {
-      reason.placeholder = REASON.accept;
       add("accept", "Подтвердить полномочие", true);
       add("reject", "Отказать");
       add("request_docs", "Вернуть за документами");
-      card.append(reason);
     }
     card.append(actions);
     return card;
   }
   async function act(item, action, reason, button) {
-    busy(button, true, "…");
+    busy(button, true, "Сохраняем…");
     const reply = await call("POST", "/console/api/review/" + encodeURIComponent(item.case_id) + "/" + action, {
       expected_version: item.version,
       reason: reason,
@@ -648,8 +922,10 @@
     const view = { ...reply.data, title: item.title };
     if (["accepted", "rejected", "closed"].includes(view.state)) {
       state.decided = [view].concat(state.decided.filter((d) => d.case_id !== view.case_id));
-      renderDecided();
+    } else {
+      state.decided = state.decided.filter((d) => d.case_id !== view.case_id);
     }
+    renderDecided();
     loadQueue();
   }
   function renderDecided() {
@@ -660,10 +936,14 @@
       const card = el("article", "card queue-item");
       const [cls, word] = REVIEW_STATE[d.state] || ["gap", d.state];
       const head = el("div", "chips");
-      head.append(tag(cls, word), el("span", "fine", "кейс " + d.case_id + " · версия " + d.version));
+      head.append(tag(cls, word), el("span", "fine", "кейс …" + String(d.case_id).slice(-6) + " · версия " + d.version));
       card.append(el("p", "msg", d.title), head);
-      const list = el("ul", "plain");
-      (d.history || []).forEach((h) => list.append(el("li", "", h.action + " — " + h.actor + " (" + h.role + ")" + (h.reason ? ": " + h.reason : ""))));
+      const list = el("ol", "timeline");
+      (d.history || []).forEach((h) => {
+        const li = el("li");
+        li.append(el("b", "", REVIEW_ACTION[h.action] || h.action), document.createTextNode(" — " + (h.role === "reviewer" ? "юрист" : h.role === "operator" ? "оператор" : h.role) + (h.reason ? ": " + h.reason : "")));
+        list.append(li);
+      });
       card.append(list);
       const actions = el("div", "actions");
       if (d.state === "accepted" || d.state === "rejected") {
@@ -674,6 +954,7 @@
       }
       const appeal = el("button", "btn small", "Жалоба клиента: вернуть в очередь");
       appeal.type = "button";
+      appeal.title = "Клиент оспаривает решение: кейс снова встаёт в очередь юриста";
       appeal.addEventListener("click", () => act(d, "appeal", REASON.appeal, appeal));
       actions.append(appeal);
       card.append(actions);
@@ -695,27 +976,28 @@
     }
     const c = reply.data.client;
     const terms = reply.data.rollover;
-    $("#registry-client").textContent = c.name + ", ОГРН " + c.ogrn + ", устав sha256 " + c.charter_sha256.slice(0, 12) +
-      "…: заключение пишет оператор, утверждает юрист сессии " + reply.data.lawyer + ", строгий профиль применяет его, пока устав тот же." +
-      (terms ? " Реестр стенда общий: запись посетителя хранится " + String(terms.ttl_hours).replace(".", ",") + " ч, а при " +
-        terms.cap + " записях новый черновик вытесняет самую старую." : "");
-    if (!reply.data.items.length) target.append(el("p", "note", "Заключений по этому уставу ещё нет: запишите черновик."));
+    $("#registry-client").textContent = "Клиент: " + c.name + ", ОГРН " + c.ogrn + ". Заключение привязано к редакции устава — отпечатку sha256 " + c.charter_sha256.slice(0, 12) +
+      "…: пока устав тот же, строгий профиль применяет заключение ко всем платежам клиента." +
+      (terms ? " Реестр стенда общий для всех посетителей: запись посетителя хранится " + hours(terms.ttl_hours) + ", а при " +
+        terms.cap + " записях новый черновик вытесняет самую старую запись посетителя." : "");
+    if (!reply.data.items.length) target.append(emptyState("Заключений пока нет", "Запишите черновик: вывод по уставу и основание. Утвердит его юрист вашей сессии."));
     reply.data.items.forEach((item) => target.append(conclusionCard(item)));
   }
   function conclusionCard(item) {
     const card = el("article", "card queue-item");
     const head = el("div", "chips");
     head.append(tag(CONCLUSION_STATE[item.status] || "gap", item.status_label), tag("info", item.outcome_label));
-    head.append(el("span", "fine", "№ " + item.id + " · версия " + item.version + (item.mine ? " · ваша сессия" : "")));
+    head.append(el("span", "fine", "№ " + item.id + " · версия " + item.version + (item.mine ? " · ваша сессия" : " · другой посетитель")));
     card.append(head, el("p", "msg", item.basis || "основание не записано"));
-    const who = "автор " + item.author + (item.approver ? ", утвердил " + item.approver : "") + ", действует до " + item.valid_until;
-    card.append(el("p", "fine", who + "; применено " + item.applications.applied + ", закрыло устав в " + item.applications.cleared));
+    const stage = { draft: ", ждёт утверждения юристом", approved: ", утвердил юрист", revoked: ", отозвано юристом" }[item.status] || "";
+    const who = "Автор — " + (item.mine ? "оператор вашей сессии" : "другой посетитель") + stage + ". Действует до " + day(item.valid_until) + ".";
+    card.append(el("p", "fine", who + " Применено к кейсам: " + item.applications.applied + ", из них закрыло устав: " + item.applications.cleared + "."));
     const actions = el("div", "actions");
-    const add = (action, label, reason) => {
-      const button = el("button", "btn small", label);
+    const add = (action, label, reason, primary) => {
+      const button = el("button", "btn small" + (primary ? " primary" : ""), label);
       button.type = "button";
       button.addEventListener("click", async () => {
-        busy(button, true, "…");
+        busy(button, true, "Сохраняем…");
         const reply = await call("POST", "/console/api/conclusions/" + encodeURIComponent(item.id) + "/" + action, { expected_version: item.version, reason });
         busy(button, false);
         if (!reply.ok) notice("Действие не принято: " + problemText(reply));
@@ -723,9 +1005,9 @@
       });
       actions.append(button);
     };
-    if (item.status === "draft") add("approve", "Утвердить (юрист)", "сверено с уставом");
-    if (["draft", "approved", "recheck"].includes(item.status)) add("revoke", "Отозвать (юрист)", "устав изменён или вывод неверен");
-    card.append(actions);
+    if (item.mine && item.status === "draft") add("approve", "Утвердить как юрист", "сверено с уставом", true);
+    if (item.mine && ["draft", "approved", "recheck"].includes(item.status)) add("revoke", "Отозвать", "устав изменён или вывод неверен");
+    if (actions.childNodes.length) card.append(actions);
     return card;
   }
   $("#registry-draft").addEventListener("click", async () => {
@@ -750,11 +1032,11 @@
     const v = VERDICT[d.verdict] || VERDICT.insufficient_data;
     const card = el("article", "card verdict " + v.cls);
     const body = el("div", "body");
-    body.append(el("p", "kicker", d.title), el("p", "label-big", d.verdict_label));
+    body.append(el("p", "kicker", "Демо-кейс № 01 в строгом профиле"), el("h2", "label-big", verdictWord(d.verdict, d.verdict_label)));
     const applied = (d.conclusions.applied || []).map((a) => "№ " + a.id).join(", ");
-    body.append(el("p", "", applied ? "Устав закрыт заключением " + applied + "." : "Заключение не применено: устав идёт к юристу, как без реестра."));
-    d.charter.forEach((f) => body.append(findingNode({ ...f, sources: [] })));
-    body.append(el("p", "fine", "Строгий профиль на стенде не доверяет реестру, ЕГРЮЛ и подписи из пакета кейса, поэтому итог за человеком; на пилоте эти проверки закрывают адаптеры банка."));
+    body.append(el("p", "verdict-mean", applied ? "Устав закрыт заключением " + applied + ": юрист не читает его заново." : "Заключение не применено: устав идёт к юристу, как без реестра."));
+    d.charter.forEach((f) => body.append(findingNode({ ...f, check: "Ограничения устава", sources: [] })));
+    body.append(el("p", "fine", "Строгий профиль на стенде не доверяет реестру МЧД, ЕГРЮЛ и подписи из пакета кейса, поэтому итог остаётся за человеком; на пилоте эти проверки закрывают адаптеры банка."));
     card.append(body);
     target.append(card);
     updateCaseSelect(d.cases);
@@ -768,6 +1050,9 @@
     state.channel = name;
     $("#ch-rest").setAttribute("aria-pressed", name === "rest" ? "true" : "false");
     $("#ch-authzen").setAttribute("aria-pressed", name === "authzen" ? "true" : "false");
+  }
+  function scenarioButtons(on) {
+    $$("#dbo-actions button").forEach((b) => { b.disabled = !on.includes(b.dataset.scenario); });
   }
   $("#dbo-issue").addEventListener("click", async () => {
     const button = $("#dbo-issue");
@@ -784,27 +1069,32 @@
     const target = clear($("#dbo-credential"));
     const card = el("article", "card verdict ok");
     const body = el("div", "body");
-    body.append(el("p", "kicker", "Удостоверение выпущено"), el("p", "label-big", d.verdict_label));
-    body.append(el("p", "", (d.organization && d.organization.name) + ": " + d.operation.name + " на " + rub(d.amount_rub) + ", " + d.operation.date));
+    body.append(el("p", "kicker", "Удостоверение выпущено · полномочие " + verdictWord(d.verdict, d.verdict_label).toLowerCase()), el("h2", "label-big", "Платёж " + rub(d.amount_rub) + " на " + day(d.operation.date)));
+    body.append(el("p", "verdict-mean", (d.organization && d.organization.name) + ": " + d.operation.name.toLowerCase() + ". Удостоверение годно для одного списания на эту сумму в этот день."));
     const kv = el("dl", "kv");
     const s = d.credential.subject;
     [
-      ["Получатель (audience)", s.audience],
-      ["Одноразовый nonce", s.nonce],
-      ["Сумма", rub(s.amountRub)],
-      ["День операции", s.operationDate],
-      ["Представитель", "HMAC-токен " + s.representativeToken],
-      ["Действует до", d.credential.validUntil],
-      ["Подпись", d.credential.proof.cryptosuite],
-      ["Статус", "списки " + d.credential.status.join(", ")],
-    ].forEach(([k, v]) => kv.append(el("dt", "", k), el("dd", "", v)));
+      ["Получатель", s.audience, "Какая система ДБО может предъявить удостоверение (audience). Другой получатель его не примет."],
+      ["Одноразовый номер", s.nonce, "Nonce: второй запрос с тем же номером банк остановит."],
+      ["Сумма", rub(s.amountRub), "Списание больше этой суммы не пройдёт."],
+      ["День операции", day(s.operationDate), "Допуск сверяет день с часами сервера."],
+      ["Представитель", "HMAC-отпечаток " + s.representativeToken, "Вместо ИНН представителя — его HMAC-отпечаток: ФИО и ИНН человека в удостоверение не попадают."],
+      ["Действует до", moment(d.credential.validUntil), ""],
+      ["Подпись", d.credential.proof.cryptosuite, "Набор подписи удостоверения на стенде: Ed25519 (eddsa-jcs-2022)."],
+      ["Статус", "списки " + d.credential.status.join(", "), "Удостоверение можно отозвать или приостановить: допуск проверяет статус перед списанием."],
+    ].forEach(([k, val, hint]) => {
+      const dt = el("dt", "", k);
+      if (hint) dt.title = hint;
+      kv.append(dt, el("dd", "", val));
+    });
     body.append(kv);
     card.append(body);
     target.append(card);
     markLatest($("#dbo"), card, "ok");
-    $$("#dbo-actions button").forEach((b) => { b.disabled = false; });
-    $("#dbo-actions [data-scenario=pay]").textContent = "Платёж " + rub(d.amount_rub);
-    $("#dbo-actions [data-scenario=over]").textContent = "Платёж " + rub(d.amount_rub * 4) + " по тому же удостоверению";
+    scenarioButtons(["pay", "replay", "over", "takeover"]);
+    $("#dbo-hint").textContent = "Выберите, что делает интернет-банк. Ответ банка появится ниже, новые — сверху.";
+    $("b", $("#dbo-actions [data-scenario=pay]")).textContent = "Платёж " + rub(d.amount_rub);
+    $("b", $("#dbo-actions [data-scenario=over]")).textContent = "Платёж " + rub(d.amount_rub * 4) + " — в 4 раза больше";
   });
   const SCENARIO = {
     pay: "Платёж на проверенную сумму",
@@ -815,9 +1105,11 @@
   $$("#dbo-actions button").forEach((button) => {
     button.addEventListener("click", async () => {
       const scenario = button.dataset.scenario;
-      busy(button, true, "ДБО спрашивает допуск…");
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       const reply = await call("POST", "/console/api/dbo/authorize", { scenario, channel: state.channel });
-      busy(button, false);
+      button.removeAttribute("aria-busy");
+      button.disabled = false;
       if (!reply.ok) {
         notice("Допуск не запрошен: " + problemText(reply));
         return;
@@ -826,11 +1118,13 @@
       const card = el("article", "card verdict " + (d.allowed ? "ok" : "no"));
       const body = el("div", "body");
       body.append(el("p", "kicker", SCENARIO[d.scenario] + " · " + rub(d.amount_rub)));
-      body.append(el("p", "label-big", d.allowed ? "ДОПУЩЕНО" : "ОСТАНОВЛЕНО"));
-      if (d.answer && d.answer.already_admitted) body.append(el("p", "", "Тот же запрос уже допущен в " + d.answer.admitted_at + ": второго допуска нет, ДБО проводит операцию один раз."));
+      body.append(el("h2", "label-big", d.allowed ? "Допущено" : "Остановлено"));
+      body.append(el("p", "verdict-mean", d.allowed ? "Банк разрешает списание: всё совпало с удостоверением." : "Банк не разрешает списание — деньги не уходят."));
+      if (d.first) body.append(el("p", "", "Сначала ушёл сам платёж — " + (d.first.allowed ? "допущен" : "остановлен") + ". Затем ДБО отправило тот же запрос ещё раз."));
+      if (d.answer && d.answer.already_admitted) body.append(el("p", "", "Этот запрос уже допущен " + moment(d.answer.admitted_at) + ": второго допуска нет, ДБО проводит операцию один раз."));
       if (d.alerts.length) {
-        const kinds = d.alerts.map((a) => (ALERT[a] ? ALERT[a] + " (" + a + ")" : a)).join(", ");
-        body.append(el("p", "", "Мониторинг: " + kinds + " — удостоверение приостановлено до списания денег."));
+        const kinds = d.alerts.map((a) => ALERT[a] || a).join(", ");
+        body.append(el("p", "", "Мониторинг: " + kinds + ". Удостоверение приостановлено до списания денег."));
       }
       if (d.problems.length) {
         const list = el("ul", "plain");
@@ -838,16 +1132,20 @@
         body.append(list);
       }
       const meta = el("div", "meta");
-      meta.append(el("span", "", "POST " + d.endpoint), el("span", "", "учётная запись dbo сессии"));
+      meta.append(el("span", "", "POST " + d.endpoint), el("span", "", "учётная запись ДБО вашей сессии"));
       body.append(meta);
       const raw = el("details");
-      raw.append(el("summary", "", "Ответ API"), el("pre", "", JSON.stringify(d.answer, null, 2)));
+      raw.append(el("summary", "", "Ответ API целиком"), el("pre", "", JSON.stringify(d.answer, null, 2)));
       body.append(raw);
       card.append(body);
       const log = $("#dbo-log");
       log.prepend(card);
       markLatest($("#dbo"), card, d.allowed ? "ok" : "stop");
-      if (scenario === "takeover") $$("#dbo-actions button").forEach((b) => { b.disabled = b.dataset.scenario !== "pay"; });
+      if (scenario === "takeover") {
+        scenarioButtons(["pay"]);
+        $("#dbo-hint").textContent = "Удостоверение приостановлено: попробуйте платёж ещё раз или выпустите новое удостоверение.";
+      }
+      card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
     });
   });
 
@@ -866,11 +1164,13 @@
     const box = clear($("#ev-demo-pane"));
     state.demo.forEach((c) => {
       const label = el("label");
-      const box2 = el("input");
-      box2.type = "checkbox";
-      box2.value = c.name;
-      box2.checked = true;
-      label.append(box2, el("span", "", c.name + " · ожидается " + c.expected_label));
+      const input = el("input");
+      input.type = "checkbox";
+      input.value = c.name;
+      input.checked = true;
+      const text = el("span");
+      text.append(el("span", "n", caseNo(c.name) + " "), document.createTextNode(shortTitle(c) + " — ожидаем «" + verdictWord(c.expected, c.expected_label).toLowerCase() + "»"));
+      label.append(input, text);
       box.append(label);
     });
   }
@@ -885,7 +1185,7 @@
       try {
         payload.cases = JSON.parse($("#ev-json").value);
       } catch (e) {
-        notice("Свои кейсы: нужен массив манифестов JSON");
+        notice("Свои кейсы: нужен массив манифестов в формате JSON");
         return;
       }
     }
@@ -902,32 +1202,34 @@
   function renderEval(d) {
     const target = clear($("#eval-result"));
     const tiles = el("div", "tiles");
-    const tile = (value, label, hero) => {
+    const tile = (value, label, hero, hint) => {
       const node = el("div", "tile" + (hero ? " hero" : ""));
       node.append(el("strong", "", NUM.format(value)), el("span", "fine", label));
+      if (hint) node.title = hint;
       tiles.append(node);
     };
-    tile(d.false_confirmed, "ложных ПОДТВЕРЖДЕНО", true);
+    tile(d.false_confirmed, "ложных «подтверждено»", true, "Движок сказал «да» там, где ожидался другой ответ. Главная метрика: должно быть ноль.");
     tile(d.correct, "совпало с ожиданием из " + NUM.format(d.cases));
     tile(d.to_review, "отдано человеку: на разбор и недостаточно данных");
     tile(d.refuted, "опровергнуто");
     target.append(tiles);
     const card = el("article", "card");
-    card.append(el("h2", "section-title", d.false_confirmed_label));
+    card.append(el("h2", "section-title", "Ложных «подтверждено»: " + d.false_confirmed));
     const wrap = el("div", "scroll");
     const table = el("table");
     const head = el("tr");
-    ["Кейс", "Ожидалось", "Вердикт движка", ""].forEach((h) => head.append(el("th", "", h)));
+    ["Кейс", "Ожидалось", "Ответ движка", ""].forEach((h) => head.append(el("th", "", h)));
     table.append(head);
     d.rows.forEach((r) => {
       const row = el("tr");
       const mark = el("td");
       mark.append(tag(r.expected === r.predicted ? "ok" : "review", r.expected === r.predicted ? "совпало" : "расхождение"));
-      row.append(el("td", "", r.case), el("td", "", r.expected_label), el("td", "", r.predicted_label), mark);
+      const name = state.demo.some((c) => c.name === r.case) ? demoTitle(r.case) : r.case;
+      row.append(el("td", "", name), el("td", "", verdictWord(r.expected, r.expected_label)), el("td", "", r.predicted === "error" ? r.predicted_label : verdictWord(r.predicted, r.predicted_label)), mark);
       table.append(row);
     });
     wrap.append(table);
-    card.append(wrap, el("p", "fine", (d.cached ? "Результат последнего прогона этих кейсов, " : "Прогон занял ") + d.seconds + " с. " + d.boundary + "."));
+    card.append(wrap, el("p", "fine", (d.cached ? "Результат последнего прогона этих кейсов, " : "Прогон занял ") + String(d.seconds).replace(".", ",") + " с. " + soft(d.boundary) + "."));
     target.append(card);
   }
 
@@ -1019,6 +1321,8 @@
       state.today = reply.data.today;
       renderDemo();
       renderEvalChoice();
+    } else {
+      clear($("#demo-featured")).append(el("p", "note", "Демо-кейсы не загрузились: " + problemText(reply) + ". Обновите страницу."));
     }
   }
   start();
