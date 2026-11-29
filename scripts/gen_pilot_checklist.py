@@ -63,12 +63,21 @@ def readiness(data: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"command": "python -m pytest -rA " + " ".join(nodes), "checks": checks, "source": data["source"]}
 
 
+def _count_tests(n: int) -> str:
+    """«1 тест», «3 теста», «31 тест», «12 тестов» — число и слово согласованы."""
+    if 11 <= n % 100 <= 14:
+        word = "тестов"
+    else:
+        word = {1: "тест", 2: "теста", 3: "теста", 4: "теста"}.get(n % 10, "тестов")
+    return f"{n} {word}"
+
+
 def _status(evidence: dict[str, Any], item: dict[str, Any]) -> str:
     found = ((evidence.get("pilot_readiness") or {}).get("checks") or {}).get(item["id"])
     if not found:
         return "не собрано"
     if found["status"] == "проверено":
-        return f"**проверено** ({found['tests']} тестов)" if found["tests"] != 1 else "**проверено** (1 тест)"
+        return f"**проверено** ({_count_tests(found['tests'])})"
     return f"**{found['status']}**"
 
 
