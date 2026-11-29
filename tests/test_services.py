@@ -417,6 +417,39 @@ def test_explainer_drops_authority_wording_when_verdict_is_not_confirmed(stateme
     assert kept == [] and dropped == 1
 
 
+@pytest.mark.parametrize(
+    "fact",
+    [
+        "Шаблоны не классифицировали устав: автоматического подтверждения нет",
+        "МЧД 5 выдана в порядке передоверия: нужно нотариальное удостоверение или подтверждение, что передоверитель — "
+        "юрлицо (п. 3 ст. 187 ГК РФ)",
+        "Нет подтверждения от реестра МЧД",
+    ],
+)
+def test_explainer_keeps_a_verbatim_fact_about_a_missing_confirmation(fact):
+    """Шлюз языка отбрасывал дословный факт отчёта «автоматического подтверждения нет»: слово «подтверждения» он
+    читал как подтверждение. Из пояснения к НА РАЗБОР пропадала главная причина, оставался шаг «запросить устав»."""
+    facts = [Fact("verdict", "Вердикт: НА РАЗБОР"), Fact("f1", fact)]
+    raw = json.dumps({"statements": [{"text": fact, "fact_ids": ["f1"]}]}, ensure_ascii=False)
+    kept, dropped = explain("почему?", facts, lambda _messages: raw)
+    assert [s.text for s in kept] == [fact] and dropped == 0
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Подтверждения нет, но полномочие подтверждено",
+        "Без подтверждения банка представитель вправе подписать",
+        "Получено подтверждение полномочий",
+    ],
+)
+def test_explainer_still_drops_confirmation_next_to_a_negated_one(statement):
+    facts = [Fact("verdict", "Вердикт: НА РАЗБОР"), Fact("f1", "Шаблоны не классифицировали устав")]
+    raw = json.dumps({"statements": [{"text": statement, "fact_ids": ["f1"]}]}, ensure_ascii=False)
+    kept, dropped = explain("почему?", facts, lambda _messages: raw)
+    assert kept == [] and dropped == 1
+
+
 def test_explainer_keeps_negated_authority_wording():
     facts = [Fact("verdict", "Вердикт: опровергнуто"), Fact("f1", "МЧД отменена, представитель не уполномочен")]
     raw = json.dumps(

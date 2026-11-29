@@ -31,7 +31,7 @@
       <button type="button" class="pill" id="pill-session" aria-expanded="false" aria-controls="pop-session" aria-haspopup="dialog"><span class="dot" aria-hidden="true"></span><span class="pill-text">Сессия открывается…</span><span class="pill-short">Сессия</span></button>
       <button type="button" class="pill" id="pill-model" aria-expanded="false" aria-controls="pop-model" aria-haspopup="dialog"><span class="dot" aria-hidden="true"></span><span class="pill-text">Модель…</span><span class="pill-short">Модель</span></button>
     </div>
-    <button class="theme" id="theme" type="button" aria-label="Сменить тему: светлая или тёмная" title="Светлая или тёмная тема"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+    <button class="theme" id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false" title="Светлая или тёмная тема"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
   </div>
   <div class="popover" id="pop-session" role="dialog" aria-labelledby="pop-session-title" hidden>
     <p class="pop-title" id="pop-session-title">Ваша сессия</p>
@@ -44,6 +44,7 @@
 </header>
 
 <main id="main" class="wrap">
+  <noscript><p class="callout">Консоли нужен JavaScript: включите его в браузере, чтобы проверить кейс.</p></noscript>
   <section class="panel" id="check" role="tabpanel" aria-labelledby="tab-check">
     <div class="intro">
       <img class="intro-face" src="/console/static/anna-hello-480.webp" alt="" aria-hidden="true" width="120" height="120">

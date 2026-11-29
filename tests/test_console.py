@@ -287,6 +287,29 @@ def test_upload_errors_are_named(change, message):
         upload_manifest({**base, **change})
 
 
+def test_report_explanation_keeps_the_main_reason_of_every_demo_case(app):
+    """Пояснение без модели — дословные факты отчёта через шлюз. Шлюз отбрасывал «автоматического подтверждения нет»,
+    и у кейса № 01 пояснение было «Вердикт: НА РАЗБОР. Запросить устав…» без причины, хотя устав приложен."""
+    from mandat.console.demo import catalog
+
+    client = _client(app)
+    dropped = {}
+    for row in catalog():
+        report = _check(client, row["name"])
+        reply = client.post("/console/api/consult", json={"case_id": report["case_id"]}).json()
+        texts = [s["text"] for s in reply["explanation"]]
+        dropped[row["name"]] = reply["explanation_dropped"]
+        if report["verdict"] != "confirmed" and row["name"] != "06_text_authority":
+            assert report["objection_text"] in texts, row["name"]
+    first = client.post("/console/api/consult", json={"case_id": _check(client, "01_ok")["case_id"]}).json()
+    assert "Шаблоны не классифицировали устав: автоматического подтверждения нет" in [
+        s["text"] for s in first["explanation"]
+    ]
+    # Остаётся одна отброшенная фраза: «… может покрываться только текстовым полномочием» — язык «может …» шлюз
+    # не пропускает при любом вердикте, кроме «подтверждено», и эта защита не ослаблена.
+    assert {k: v for k, v in dropped.items() if v} == {"06_text_authority": 1}
+
+
 def test_consultant_tab_without_model(app):
     client = _client(app)
     case_id = _check(client)["case_id"]
@@ -432,6 +455,19 @@ def test_open_answers_name_the_model_without_the_cloud_folder(app, model, monkey
     assert _Model.models[-1] == f"gpt://{folder}/yandexgpt-5.1/latest"
 
 
+def test_header_pills_are_buttons_with_hints_and_the_page_shows_the_model_label(app):
+    """Скриншот владельца: в шапке стояли «модель: gpt://b1g…» и «сессия 049» без пояснений. Теперь пилюли — кнопки
+    с подсказкой, а страница показывает подпись модели с сервера и не выводит ни имя из настроек, ни хост."""
+    client = _client(app)
+    page = client.get("/console/").text
+    for pill, pop in (("pill-session", "pop-session"), ("pill-model", "pop-model")):
+        assert f'id="{pill}" aria-expanded="false" aria-controls="{pop}"' in page
+        assert f'<div class="popover" id="{pop}" role="dialog"' in page
+    script = client.get("/console/static/console.js").text
+    assert "m.label" in script and "limits.idle_hours" in script
+    assert ".model.model" not in script and ".model.host" not in script and "m.host" not in script
+
+
 def test_consultant_reports_model_failure_without_changing_anything(app, monkeypatch):
     monkeypatch.setenv("MANDAT_LLM_BASE_URL", "http://127.0.0.1:9/v1")
     monkeypatch.setenv("MANDAT_LLM_ALLOWED_HOSTS", "127.0.0.1")
@@ -543,6 +579,12 @@ def test_verdict_card_names_a_signal_under_confirmed_and_a_reason_otherwise(app)
     assert review["objection_label"] == "Главная причина" and review["objection_rule"] == "R-CHR-001"
     assert review["objection_text"] == "Сумма операции 480 000 ₽ выше порога устава 300 000 ₽"
     assert review["objection"] == "R-CHR-001: " + review["objection_text"], "поле отчёта не меняется"
+    # «Реестр МЧД недоступен»: главной причиной стояло «сведения о банкротстве не получены» — проверка, которую
+    # профиль demo снимает («подключает пилот»). Теперь причина — недоступный реестр, а поле отчёта прежнее.
+    registry = _check(client, "08_registry_unavailable")
+    assert registry["checks"]["bankruptcy"]["status"] == "waived"
+    assert registry["objection_rule"] == "R-REG-001" and "Реестр МЧД недоступен" in registry["objection_text"]
+    assert registry["objection"].startswith("R-BNK-001: ")
 
 
 def test_session_names_its_lifetime_for_the_header_hint(app):

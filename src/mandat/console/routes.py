@@ -236,19 +236,61 @@ def evidence(report: dict[str, Any]) -> list[dict[str, Any]]:
 _OBJECTION = re.compile(r"(R-[A-Z]+-[0-9]+): (.+)", re.DOTALL)
 
 
+# Какой эффект находки делает вердикт и порядок старшинства — как у ``services.next_steps.strongest_objection``.
+_DRIVER = {"refuted": "refutes", "needs_review": "needs_review", "insufficient_data": "not_verified"}
+_EFFECT_RANK = {"refutes": 0, "not_verified": 1, "needs_review": 2}
+
+
+def _main_reason(report: dict[str, Any], rule: str, text: str) -> tuple[str, str]:
+    """Главная причина для карточки: не проверка, которую профиль снял (в demo — подпись и банкротство).
+
+    Сильнейшее возражение отчёта при равных находках выбирает правило по алфавиту, и у кейса «Реестр МЧД недоступен»
+    им становилось «сведения о банкротстве не получены» — проверка, которая в demo вердикт не решает. Отчёт и API
+    поле ``objection`` не меняют: консоль только называет причиной находку из проверки, которая вердикт решает.
+    """
+    checks = report.get("checks") or {}
+    waived = {name for name, row in checks.items() if isinstance(row, dict) and row.get("status") == "waived"}
+    findings = [f for f in report.get("findings") or [] if isinstance(f, dict)]
+    current = next((f for f in findings if f.get("rule_id") == rule and f.get("message") == text), None)
+    if current is None or current.get("check") not in waived:
+        return rule, text
+    driver = _DRIVER.get(str(report.get("verdict")))
+    ranked = [
+        f
+        for f in findings
+        if f.get("origin") == "deterministic" and f.get("effect") in _EFFECT_RANK and f.get("check") not in waived
+    ]
+    if not ranked:
+        return rule, text
+    best = min(
+        ranked,
+        key=lambda f: (
+            f.get("effect") != driver,
+            _EFFECT_RANK[str(f.get("effect"))],
+            f.get("rule_id") == "R-CHR-002",
+            str(f.get("rule_id")),
+        ),
+    )
+    return str(best.get("rule_id")), str(best.get("message"))
+
+
 def objection_view(report: dict[str, Any]) -> dict[str, Any]:
     """Сильнейшее возражение отчёта с подписью по смыслу вердикта.
 
     При ПОДТВЕРЖДЕНО это не причина отказа, а сигнал сотруднику (давняя смена руководителя, длинная цепочка):
-    страница не должна ставить его под зелёным вердиктом как возражение. При остальных вердиктах — главная причина.
+    страница не должна ставить его под зелёным вердиктом как возражение. При остальных вердиктах — главная причина,
+    и ею не становится проверка, снятая профилем (``_main_reason``).
     """
     raw = str(report.get("objection") or "")
     found = _OBJECTION.fullmatch(raw)
     confirmed = report.get("verdict") == Verdict.CONFIRMED.value
+    rule, text = (found.group(1), found.group(2)) if found else (None, raw)
+    if rule is not None and not confirmed:
+        rule, text = _main_reason(report, rule, text)
     return {
         "objection_label": "На что обратить внимание" if confirmed else "Главная причина",
-        "objection_rule": found.group(1) if found else None,
-        "objection_text": found.group(2) if found else raw,
+        "objection_rule": rule,
+        "objection_text": text,
     }
 
 

@@ -408,8 +408,12 @@
     const dark = root.dataset.theme === "dark" ||
       (!root.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.dataset.theme = dark ? "light" : "dark";
+    $("#theme").setAttribute("aria-pressed", dark ? "false" : "true");
     try { localStorage.setItem("mandat-theme", root.dataset.theme); } catch (e) { /* выбор не сохраняется */ }
   });
+  // Кнопка темы сообщает, включена ли тёмная тема: «нажата» — тёмная.
+  $("#theme").setAttribute("aria-pressed", (document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "true" : "false");
 
   // --- «Проверка» -----------------------------------------------------------------------------------------------
   function caseButton(c) {
