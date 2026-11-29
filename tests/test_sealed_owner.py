@@ -9,6 +9,7 @@ Redis, восстановленная копия), но ключа не знае
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 
@@ -77,7 +78,7 @@ def test_api_does_not_decrypt_a_re_owned_report_for_another_user(tmp_path, monke
     inn = created.json()["requester"]["inn"]
     assert client.get(f"/v1/cases/{case_id}", headers=mallory).status_code == 404
 
-    with sqlite3.connect(db) as con:
+    with contextlib.closing(sqlite3.connect(db)) as con, con:
         con.execute("UPDATE reports SET owner = 'mallory' WHERE case_id = ?", (case_id,))
 
     answer = client.get(f"/v1/cases/{case_id}", headers=mallory)

@@ -14,8 +14,27 @@ on:
 permissions: {}
 
 jobs:
-  dist:
+  # Релиз выпускается только с main, номер версии — строго X.Y.Z, а тег vX.Y.Z ещё не существует.
+  guard:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: version format and a free tag
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "версия должна быть X.Y.Z, получено: $VERSION"; exit 1; }
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/v$VERSION" > /dev/null; then
+            echo "тег v$VERSION уже есть: релиз не перезаписывается"; exit 1
+          fi
+
+  dist:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -58,7 +77,12 @@ jobs:
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: "dist/*"
+          # Происхождение SLSA — только у файлов, собранных этим процессом. Презентацию и аналитику команда
+          # собирает из evidence.json вне CI: у них есть подпись Sigstore, но нет выписки «собрано здесь».
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.cdx.json
       - name: provenance next to the files
         env:
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
@@ -81,8 +105,11 @@ jobs:
           path: dist/
           retention-days: 30
 
+  # Образ собирается только после проверки версии в dist.
   image:
+    needs: [guard, dist]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -100,6 +127,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: the image tag is not taken yet
+        run: |
+          if docker manifest inspect "ghcr.io/konkovdv/mandat:$VERSION" > /dev/null 2>&1; then
+            echo "образ ghcr.io/konkovdv/mandat:$VERSION уже опубликован: тег не перезаписывается"; exit 1
+          fi
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: image to GHCR
         id: push
@@ -122,8 +154,10 @@ jobs:
           push-to-registry: true
 
   publish:
-    needs: [dist, image]
+    needs: [guard, dist, image]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
     permissions:
       contents: write
     env:
@@ -152,7 +186,9 @@ jobs:
               f"```\ngh attestation verify mandat-{version}-py3-none-any.whl --repo KonkovDV/Mandat\n"
               f"gh attestation verify oci://{image} --repo KonkovDV/Mandat\n```\n\n"
               "Подписи Sigstore каждого файла — в `*.sigstore.json` рядом с ним, происхождение SLSA — "
-              f"в `mandat-{version}.intoto.jsonl`. Образ: `docker pull {image}`."
+              f"в `mandat-{version}.intoto.jsonl`: оно выдано колесу, sdist и SBOM, которые собрал этот процесс. "
+              "Презентация и аналитика собраны командой из evidence.json, подпись Sigstore подтверждает, "
+              f"что файлы выложены этим релизом. Образ: `docker pull {image}`."
           )
           open("notes.md", "w", encoding="utf-8").write(section + check + "\n")
           PY

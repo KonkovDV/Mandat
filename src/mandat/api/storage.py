@@ -28,6 +28,7 @@ import os
 import sqlite3
 import threading
 import time
+import weakref
 from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
@@ -463,6 +464,11 @@ class SQLiteStore:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         self._local = threading.local()
+        # Соединения по потокам закрываются явно (close) или, самое позднее, когда хранилище уходит из памяти:
+        # незакрытое соединение sqlite3 — это открытый файл базы и ResourceWarning при сборке мусора.
+        self._conns: list[sqlite3.Connection] = []
+        self._conns_lock = threading.Lock()
+        self._finalizer = weakref.finalize(self, SQLiteStore._close_all, self._conns, self._conns_lock)
         # executescript сам завершает транзакцию, поэтому схема создаётся вне _tx.
         self._db().executescript(
             """
@@ -538,7 +544,20 @@ class SQLiteStore:
             # Удалённый отчёт с ПДн затирается нулями в файле базы, а не остаётся на свободных страницах.
             db.execute("PRAGMA secure_delete=ON")
             self._local.db = db
+            with self._conns_lock:
+                self._conns.append(db)
         return db
+
+    @staticmethod
+    def _close_all(conns: list[sqlite3.Connection], lock: threading.Lock) -> None:
+        with lock:
+            while conns:
+                conns.pop().close()
+
+    def close(self) -> None:
+        """Закрыть соединения всех потоков. Следующий запрос откроет новое соединение."""
+        self._close_all(self._conns, self._conns_lock)
+        self._local = threading.local()
 
     class _Tx:
         def __init__(self, db: sqlite3.Connection) -> None:
