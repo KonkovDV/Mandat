@@ -361,7 +361,8 @@ table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 13px; border-top: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll table { min-width: 560px; }
 
 .foot { display: grid; gap: 4px; padding-top: var(--s4); padding-bottom: var(--s6); border-top: 1px solid var(--line); }
 

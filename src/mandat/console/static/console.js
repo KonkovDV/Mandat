@@ -188,6 +188,13 @@
       button.removeAttribute("aria-busy");
     }
   }
+  // Новый результат — в поле зрения: на телефоне он иначе остаётся ниже формы.
+  function reveal(node) {
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    if (rect.top >= 0 && rect.top < window.innerHeight * 0.6) return;
+    node.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
   function emptyState(title, text, action) {
     const box = el("div", "empty");
     box.append(el("b", "", title), el("p", "", text));
@@ -286,11 +293,16 @@
       );
       return;
     }
+    const lead = (label, text) => {
+      const p = el("p");
+      p.append(el("b", "", label + " "), document.createTextNode(text));
+      return p;
+    };
     body.append(
       popRows([["Модель", m.label], ["Площадка", m.provider || "—"]]),
-      el("p", "", "Что делает: читает устав и предлагает факты об ограничениях полномочий — например, порог одобрения сделки — с дословной цитатой."),
-      el("p", "", "Что получает: только строки устава о полномочиях, ФИО и реквизиты заменены метками."),
-      el("p", "", "Чего не делает: не выносит вердикт. Каждый её факт проходит шлюз цитаты, а вердикт считают правила — справка его не меняет."),
+      lead("Что делает:", "читает устав и предлагает факты об ограничениях полномочий — например, порог одобрения сделки — с дословной цитатой."),
+      lead("Что получает:", "только строки устава о полномочиях, ФИО и реквизиты заменены метками."),
+      lead("Чего не делает:", "не выносит вердикт. Каждый её факт проходит шлюз цитаты, а вердикт считают правила — справка его не меняет."),
     );
     if (paused) body.append(el("p", "callout", soft(m.note) + ". Пока пауза, пояснение собирается из фактов отчёта."));
   }
@@ -731,6 +743,7 @@
       return;
     }
     renderConsult(reply.data);
+    reveal($("#consult-result"));
   });
   function factRef(id, index, facts) {
     let label = "факт " + (index[id] || "?");
@@ -795,7 +808,9 @@
     const head = el("div", "head");
     head.append(tag("info", CHARTER_KIND[f.kind] || f.kind));
     if (f.value) head.append(el("span", "check-name", rub(Number(f.value))));
-    head.append(el("span", "rule", "уверенность " + String(f.confidence).replace(".", ",") + " · " + (METHOD[f.method] || f.method)));
+    const how = el("span", "fine", "уверенность " + String(f.confidence).replace(".", ",") + " · " + (METHOD[f.method] || f.method));
+    how.title = "Уверенность от 0 до 1. При низкой уверенности шлюз отдаёт кейс человеку.";
+    head.append(how);
     const where = /^text:(\d+)-(\d+)$/.exec(String(f.locator || ""));
     node.append(head, el("p", "", "«" + f.quote + "»"), el("span", "fine", where ? "Знаки " + where[1] + "–" + where[2] + " текста устава" : f.locator));
     return node;
@@ -861,6 +876,7 @@
     });
     wrap.append(table);
     box.append(wrap, el("p", "fine", "Кейс " + caseNo(d.case) + ", вердикт правил — " + soft(d.verdict_label).toLowerCase() + ". Ответы подставлены, решения считает код шлюза."));
+    reveal(box);
   });
 
   // --- «Юрист» --------------------------------------------------------------------------------------------------
@@ -1061,13 +1077,24 @@
     const body = el("div", "body");
     body.append(el("p", "kicker", "Демо-кейс № 01 в строгом профиле"), el("h2", "label-big", verdictWord(d.verdict, d.verdict_label)));
     const applied = (d.conclusions.applied || []).map((a) => "№ " + a.id).join(", ");
-    body.append(el("p", "verdict-mean", applied ? "Устав закрыт заключением " + applied + ": юрист не читает его заново." : "Заключение не применено: устав идёт к юристу, как без реестра."));
+    // Заключение может само ограничивать операцию (порог): тогда устав не перечитывают, но одобрение всё равно нужно.
+    const limited = d.charter.some((f) => f.effect === "needs_review" || f.effect === "refutes");
+    const mean = applied
+      ? "Заключение " + applied + " применено: устав юрист заново не читает." + (limited ? " Но операция упирается в ограничение из самого заключения — см. находку ниже." : "")
+      : "Заключение не применено: устав идёт к юристу, как без реестра.";
+    body.append(el("p", "verdict-mean", mean));
     d.charter.forEach((f) => body.append(findingNode({ ...f, check: "Ограничения устава", sources: [] })));
-    body.append(el("p", "fine", "Строгий профиль на стенде не доверяет реестру МЧД, ЕГРЮЛ и подписи из пакета кейса, поэтому итог остаётся за человеком; на пилоте эти проверки закрывают адаптеры банка."));
+    if (d.objection_text) {
+      const reason = el("div", "reason");
+      reason.append(el("span", "reason-label", "Почему итог — «" + verdictWord(d.verdict, d.verdict_label).toLowerCase() + "»"), el("p", "", d.objection_text));
+      body.append(reason);
+    }
+    body.append(el("p", "fine", "Строгий профиль на стенде не доверяет сведениям из пакета кейса — реестру МЧД, ЕГРЮЛ, ЕФРСБ и подписи, поэтому итог остаётся за человеком; на пилоте эти проверки закрывают адаптеры банка."));
     card.append(body);
     target.append(card);
     updateCaseSelect(d.cases);
     loadRegistry();
+    reveal(target);
   });
 
   // --- «ДБО» ----------------------------------------------------------------------------------------------------
@@ -1108,7 +1135,7 @@
       ["Представитель", "HMAC-отпечаток " + s.representativeToken, "Вместо ИНН представителя — его HMAC-отпечаток: ФИО и ИНН человека в удостоверение не попадают."],
       ["Действует до", moment(d.credential.validUntil), ""],
       ["Подпись", d.credential.proof.cryptosuite, "Набор подписи удостоверения на стенде: Ed25519 (eddsa-jcs-2022)."],
-      ["Статус", "списки " + d.credential.status.join(", "), "Удостоверение можно отозвать или приостановить: допуск проверяет статус перед списанием."],
+      ["Статус", "отслеживается: " + d.credential.status.map((x) => ({ revocation: "отзыв", suspension: "приостановка" })[x] || x).join(" и "), "Удостоверение можно отозвать или приостановить: допуск проверяет статус перед списанием."],
     ].forEach(([k, val, hint]) => {
       const dt = el("dt", "", k);
       if (hint) dt.title = hint;
@@ -1119,6 +1146,7 @@
     target.append(card);
     markLatest($("#dbo"), card, "ok");
     scenarioButtons(["pay", "replay", "over", "takeover"]);
+    reveal($("#dbo-actions"));
     $("#dbo-hint").textContent = "Выберите, что делает интернет-банк. Ответ банка появится ниже, новые — сверху.";
     $("b", $("#dbo-actions [data-scenario=pay]")).textContent = "Платёж " + rub(d.amount_rub);
     $("b", $("#dbo-actions [data-scenario=over]")).textContent = "Платёж " + rub(d.amount_rub * 4) + " — в 4 раза больше";
@@ -1225,6 +1253,7 @@
       return;
     }
     renderEval(reply.data);
+    reveal($("#eval-result"));
   });
   function renderEval(d) {
     const target = clear($("#eval-result"));
