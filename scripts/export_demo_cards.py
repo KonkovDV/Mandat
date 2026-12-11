@@ -1,4 +1,4 @@
-"""Статичные карточки для жюри: копирует отчёты `mandat demo` из списка CARDS в docs/demo/ и,
+"""Статичные карточки для показа: копирует отчёты `mandat demo` из списка CARDS в docs/demo/ и,
 если есть Playwright с Chromium, снимает с них PNG: окно 1280×800 с плотностью 2× (2560×1600 точек).
 
     mandat demo && python scripts/export_demo_cards.py

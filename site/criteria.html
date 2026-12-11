@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="$csp">
-<title>Критерии трека — Мандат</title>
-<meta name="description" content="Критерии спринтов 1, 2 и 3 и условия трека: что показывает «Мандат» по каждому и где это проверить.">
+<title>Критерии оценки — Мандат</title>
+<meta name="description" content="Шесть критериев оценки, следующий этап и требования банка: что показывает «Мандат» по каждому и где это проверить.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="Мандат — ответ на каждый критерий трека">
+<meta property="og:title" content="Мандат — ответ на каждый критерий оценки">
 <meta property="og:image" content="${site_url}og.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -27,9 +27,9 @@ $header
 <section class="hero slim">
   <div class="wrap">
     <img class="page-art" src="img/icon-criteria.webp" width="341" height="341" alt="">
-    <p class="kicker">Критерии и условия трека</p>
+    <p class="kicker">Критерии оценки и требования банка</p>
     <h1>Ответ на каждый критерий и где его проверить</h1>
-    <p class="lead">Критерии и баллы — со страницы соревнования. По каждому критерию — что сделано и где это проверить. Таблицы на этой странице собраны из плана сдачи в репозитории и не расходятся с ним.</p>
+    <p class="lead">Шесть критериев, по которым оценивают решение перед пилотом, в сумме 100 баллов. По каждому — что сделано и где это проверить. Таблицы страницы собираются из пакета материалов в репозитории и не расходятся с ним.</p>
     $audience
     <!--toc-->
   </div>
@@ -37,41 +37,21 @@ $header
 
 <section class="sec">
   <div class="wrap">
-    <div class="tabs" id="tabs" role="tablist" aria-label="Этапы">
-      <button type="button" role="tab" id="t-s1" aria-controls="p-s1" aria-selected="false">Спринт 1 · $sprint1_total баллов</button>
-      <button type="button" role="tab" id="t-s2" aria-controls="p-s2" aria-selected="true">Спринт 2 · $sprint2_total баллов</button>
-      <button type="button" role="tab" id="t-s3" aria-controls="p-s3" aria-selected="false">Спринт 3 и финал</button>
-      <button type="button" role="tab" id="t-c" aria-controls="p-c" aria-selected="false">Условия трека</button>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Разделы">
+      <button type="button" role="tab" id="t-crit" aria-controls="p-crit" aria-selected="true">Критерии · $criteria_total баллов</button>
+      <button type="button" role="tab" id="t-next" aria-controls="p-next" aria-selected="false">Пилот и масштабирование</button>
+      <button type="button" role="tab" id="t-req" aria-controls="p-req" aria-selected="false">Требования банка</button>
     </div>
     <div class="crit-tools">
       <input type="search" id="q" placeholder="Найти: защита данных, пилот, рынок…" aria-label="Найти в критериях" hidden>
       <span class="note" id="found" aria-live="polite"></span>
     </div>
 
-    <div class="panel" id="p-s1" role="tabpanel" aria-labelledby="t-s1">
-      <h2>Спринт 1: пройден, команда в полуфинале</h2>
+    <div class="panel" id="p-crit" role="tabpanel" aria-labelledby="t-crit">
+      <h2>Что сделано</h2>
       <div class="digest">
-        <p class="sub">Четыре задачи спринта закрыты. По сумме спринта и онлайн-питча команда прошла в полуфинал.</p>
-        <ul class="focus" aria-label="Четыре задачи спринта 1">
-          <li><b>Проблема подтверждена</b><span>данные Банка России и пять интервью с представителями банков</span></li>
-          <li><b>Рынок оценён</b><span>TAM, SAM и SOM двумя способами</span></li>
-          <li><b>Метрики выбраны</b><span>$false_confirmed из $negatives ложных «да» на кейсах-ловушках</span></li>
-          <li><b>MVP собран</b><span>$demo_count демо-кейсов одной командой</span></li>
-        </ul>
-      </div>
-      <details class="fold" id="s1-proof">
-        <summary>Подробно: ответ на восемь критериев спринта 1 и питча</summary>
-        <ol class="crit">
-$crit_sprint1
-        </ol>
-      </details>
-    </div>
-
-    <div class="panel" id="p-s2" role="tabpanel" aria-labelledby="t-s2">
-      <h2>Спринт 2: что сделано</h2>
-      <div class="digest">
-        <p class="sub">Фокус спринта по условиям трека — три задачи. Все три закрыты.</p>
-        <ul class="focus" aria-label="Три задачи спринта 2">
+        <p class="sub">Перед пилотом нужно решить три задачи. Все три решены.</p>
+        <ul class="focus" aria-label="Три задачи перед пилотом">
           <li><b>Довести MVP</b><span>от проверки документов до допуска платежа</span></li>
           <li><b>Посчитать финансовую модель</b><span>три сценария, окупаемость в базовом — $payback</span></li>
           <li><b>Показать защиту данных</b><span>$ready_ok из $ready_all пунктов чек-листа закрыты тестами</span></li>
@@ -81,7 +61,7 @@ $crit_sprint1
           <li>
             <span class="pts">0–18 баллов</span>
             <h3>Данные, безопасность и комплаенс</h3>
-            <p class="done-fact"><b>$ready_ok из $ready_all</b> пунктов чек-листа воркшопа о данных закрыты тестами, у остальных есть владелец в банке</p>
+            <p class="done-fact"><b>$ready_ok из $ready_all</b> пунктов чек-листа по защите данных закрыты тестами, у остальных есть владелец в банке</p>
             <ul class="done-list">
               <li>При установке в контуре банка данные клиента его не покидают: ядро не ходит во внешнюю сеть, модель вызывается только по списку разрешённых адресов</li>
               <li>В модель уходят метки вместо ФИО, паспорта, СНИЛС и ИНН</li>
@@ -123,7 +103,7 @@ $crit_sprint1
               <li>Хранилище зашифровано, о конце срока доверенности «Мандат» предупреждает за 30 дней</li>
               <li>Подписанный релиз 0.4.0 с происхождением сборки и образом контейнера</li>
             </ul>
-            <a class="more" href="$repo/blob/main/submission/FORM_SPRINT2.md">Ключевые результаты спринта</a>
+            <a class="more" href="$repo/blob/main/CHANGELOG.md">История изменений</a>
           </li>
           <li>
             <span class="pts">0–12 баллов</span>
@@ -149,26 +129,26 @@ $crit_sprint1
           </li>
         </ol>
       </div>
-      <details class="fold" id="s2-proof">
+      <details class="fold" id="crit-proof">
         <summary>Подробно: доказательства по каждому критерию</summary>
         <ol class="crit">
-$crit_sprint2
+$crit_scored
         </ol>
       </details>
     </div>
 
-    <div class="panel" id="p-s3" role="tabpanel" aria-labelledby="t-s3">
-      <h2>Спринт 3 и финал</h2>
-      <p class="sub">Фокус спринта 3 (03–08.12.2026): сценарий пилота и масштабирования, финальный питч. Принципы оценки финала: проблема доказана, ценность понятна, решение работает и растёт, команда способна довести проект. Финал — 11.12.2026: работающий MVP, подтверждённый данными.</p>
+    <div class="panel" id="p-next" role="tabpanel" aria-labelledby="t-next">
+      <h2>Пилот и масштабирование</h2>
+      <p class="sub">Следующий этап — теневой пилот в банке и план масштабирования: что для него нужно, что уже готово и какой шаг следующий.</p>
       <ol class="crit">
-$crit_final
+$crit_next
       </ol>
       <a class="more" href="pilot.html">Сценарий пилота и масштабирования</a>
     </div>
 
-    <div class="panel" id="p-c" role="tabpanel" aria-labelledby="t-c">
-      <h2>Технические условия трека</h2>
-      <p class="sub">Условия одинаковы для всех этапов. Полного соответствия банковским нормативам на соревновании не ждут, но учитывают, можно ли дальше выполнить 152-ФЗ, 115-ФЗ и требования ИБ.</p>
+    <div class="panel" id="p-req" role="tabpanel" aria-labelledby="t-req">
+      <h2>Технические требования банка</h2>
+      <p class="sub">Требования к решению, которое работает с данными клиентов в контуре банка. Таблица собирается из README репозитория.</p>
       <ol class="crit">
 $crit_conditions
       </ol>
@@ -178,14 +158,14 @@ $crit_conditions
 
 <section class="sec alt">
   <div class="wrap">
-    <h2>Что сдаём на каждом этапе</h2>
-    <p class="sub">Набор одинаковый для всех трёх загрузок. Ссылки на облачный диск — российский: Яндекс Диск или Облако Mail.</p>
+    <h2>Что входит в пакет материалов</h2>
+    <p class="sub">Всё открыто: смотреть можно на сайте, скачать — с GitHub.</p>
     <ul class="ticks">
       <li>Презентация в PPTX или PDF — <a href="pitch.html">слайды</a>.</li>
       <li>Развёрнутое демо или видео-демо — <a href="showcase.html">сценарий и видео</a>, а также <a href="cases.html">кейсы</a>.</li>
       <li>Исходный код — <a href="$repo">GitHub</a>.</li>
       <li>Артефакты аналитики: описание проекта, финансовая модель, оценка рынка, план внедрения — <a href="materials/Mandat_analytics_all.pdf">пакет аналитики</a>.</li>
-      <li>Ключевые результаты спринта — <a href="$repo/blob/main/submission/FORM_SPRINT2.md">тексты формы</a>.</li>
+      <li>Короткие ответы о проекте для заявки на пилот — <a href="$repo/blob/main/submission/APPLICATION.md">анкета</a>.</li>
     </ul>
   </div>
 </section>

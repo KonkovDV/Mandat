@@ -630,7 +630,7 @@ log "Сторож здоровья, копии данных и проверка 
 cat > "$WATCHDOG" <<'SH'
 #!/usr/bin/env bash
 # Сторож стенда «Мандата», раз в минуту. check — от пользователя службы, без прав root: /health службы напрямую и
-# через nginx тем же путём, что жюри (за шлюзом — с секретом шлюза в заголовке из stdin curl: в аргументах процесса
+# через nginx тем же путём, что посетитель (за шлюзом — с секретом шлюза в заголовке из stdin curl: в аргументах процесса
 # и в журнале его нет). После MANDAT_STAND_WATCHDOG_FAILS неудач подряд (3) выходит с ошибкой, и systemd запускает
 # repair от root: тот перезапускает то, что не отвечает, — службу или nginx. Остановленную оператором службу не
 # поднимает; пока идёт выкладка или откат, молчит. probe — одна проверка без счётчика (её делает выкладка).
@@ -905,7 +905,7 @@ UNIT
 systemctl daemon-reload
 
 log "nginx и HTTPS для $DOMAIN"
-# Тяжёлые действия (модель, прогон, шлюз): за API Gateway жюри приходит через общий NAT чаще, чем напрямую.
+# Тяжёлые действия (модель, прогон, шлюз): за API Gateway посетители приходят через общий NAT чаще, чем напрямую.
 HEAVY_RATE=30r/m MEDIUM_RATE=60r/m
 if [ -n "$GATEWAY_SECRET" ]; then HEAVY_RATE=120r/m MEDIUM_RATE=240r/m; fi
 LIMITS_CONF=/etc/nginx/conf.d/mandat-stand-limits.conf
@@ -944,7 +944,7 @@ map \$binary_remote_addr \$mandat_client {
 limit_req_zone \$mandat_client zone=mandat_api:10m rate=10r/s;
 limit_req_zone \$mandat_client zone=mandat_medium:10m rate=$MEDIUM_RATE;
 limit_req_zone \$mandat_client zone=mandat_heavy:10m rate=$HEAVY_RATE;
-# Файлы страницы: при первом открытии их два десятка, а жюри часто сидит за одним NAT.
+# Файлы страницы: при первом открытии их два десятка, а посетители часто сидят за одним NAT.
 limit_req_zone \$mandat_client zone=mandat_static:10m rate=30r/s;
 limit_conn_zone \$mandat_client zone=mandat_conn:10m;
 limit_req_status 429;
@@ -1181,7 +1181,7 @@ F2B
   F2B_ACTION_AUTH="action = mandat-stand-nginx[list=auth]"
   F2B_ACTION_CONSOLE="action = mandat-stand-nginx[list=console]"
   cat > /etc/fail2ban/jail.d/mandat-stand.conf <<JAIL
-# Стенд «Мандата». Свои адреса и NAT жюри — в MANDAT_STAND_FAIL2BAN_IGNORE при запуске выкладки.
+# Стенд «Мандата». Свои адреса и NAT офиса — в MANDAT_STAND_FAIL2BAN_IGNORE при запуске выкладки.
 [DEFAULT]
 ignoreip = 127.0.0.1/8 ::1 $FAIL2BAN_IGNORE
 

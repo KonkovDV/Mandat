@@ -115,15 +115,15 @@ def test_effect_base_is_the_average_of_three_quarters_of_bank_of_russia_data():
 
 
 def test_rounded_numbers_in_documents_match_the_model():
-    """42 / 140 / 280 млн руб. и 33 / 75 / 167 ставок — в реестре, экономике и ответах жюри те же, что в модели."""
+    """42 / 140 / 280 млн руб. и 33 / 75 / 167 ставок — в реестре, экономике и ответах экспертам те же, что в модели."""
     prevented = [round(v) for v in BANK["prevented"]]
     fte = [round(v) for v in BANK["fte"]]
     triple = " / ".join(str(v) for v in prevented)
     registry = (ROOT / "CLAIMS_REGISTRY.md").read_text(encoding="utf-8")
-    jury = (ROOT / "docs" / "JURY.md").read_text(encoding="utf-8")
+    experts = (ROOT / "docs" / "EXPERTS.md").read_text(encoding="utf-8")
     economics = (ROOT / "docs" / "ECONOMICS.md").read_text(encoding="utf-8")
     assert f"Сценарий предотвращённого ущерба: {triple} млн руб. в год" in registry
-    assert f"| Предотвращённый ущерб | {triple} млн руб. в год |" in jury
+    assert f"| Предотвращённый ущерб | {triple} млн руб. в год |" in experts
     row = r"^\| (Консервативный|Базовый|Оптимистичный) \|.*\| (\d+) \| [\d ]+% \| [\d ]+% \| (\d+) \|$"
     rows = re.findall(row, economics, re.M)
     assert [(int(r[1]), int(r[2])) for r in rows] == list(zip(fte, prevented, strict=True))

@@ -1,4 +1,4 @@
-"""Числа в текстах для жюри из evidence.json: метки ev: в Markdown.
+"""Числа в текстах для банков и инвесторов из evidence.json: метки ev: в Markdown.
 
 Метка — пара HTML-комментариев вокруг числа, на GitHub их не видно:
 
@@ -150,7 +150,7 @@ def markdown_files(root: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Числа в текстах для жюри из evidence.json (метки ev:).")
+    parser = argparse.ArgumentParser(description="Числа в текстах из evidence.json (метки ev:).")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true", help="заполнить метки из evidence.json")
     mode.add_argument("--check", action="store_true", help="код 1, если число в тексте расходится с evidence.json")

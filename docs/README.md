@@ -6,7 +6,7 @@
 
 | Кто читает | С чего начать | Дальше |
 |---|---|---|
-| Жюри | [для жюри](JURY.md) | [реестр утверждений](../CLAIMS_REGISTRY.md), [конкуренты](COMPETITORS.md), [оценка](EVALUATION.md) |
+| Эксперты и инвесторы | [для экспертов](EXPERTS.md) | [реестр утверждений](../CLAIMS_REGISTRY.md), [конкуренты](COMPETITORS.md), [оценка](EVALUATION.md) |
 | Юрист банка | [пакет для юриста](legal/README.md), [вопросы юристу](LEGAL_REVIEW.md) | [нормы](REGULATORY.md), [нормы о защите данных](DATA_PROTECTION_LAW.md), [правила](RULES.md), [трассировка норм](legal/TRACEABILITY.md) |
 | Информационная безопасность банка | [модель угроз](THREAT_MODEL.md), [SECURITY](../SECURITY.md), [чек-лист перед пилотом](PILOT_CHECKLIST.md) | [границы доверия](TRUST_BOUNDARIES.md), [защита данных](DATA_PROTECTION.md), [риски модели](AI_RISKS.md), [выбор модели консультанта](ADVISORY_MODELS.md), [ключи](KEYS.md) |
 | Владелец процесса | [пилот](PILOT.md) | [экономика](ECONOMICS.md), [готовность](READINESS.md), [дорожная карта](ROADMAP.md) |
@@ -39,7 +39,7 @@
 | Откуда источники | [источники](SOURCES.md), [журнал прочитанного](SOURCE_LEDGER.md), [литература](LITERATURE.md) |
 | Почему Cedar, а не OpenFGA, и на какие ещё практики мы опирались | [передовые практики](SOTA.md) |
 | Как устроены колода и сайт: фирменный персонаж, изображения, шрифты | [визуальная система](VISUALS.md) |
-| Что и когда сдаём | [материалы сдачи](../submission/README.md), [форма спринта 2](../submission/FORM_SPRINT2.md) |
+| Пакет материалов | [состав и сборка](../submission/README.md), [анкета проекта](../submission/APPLICATION.md) |
 | Как говорить с пользователями | [гайд интервью](discovery/interview-guide.md), [опрос](discovery/survey.md) |
 
 ## Справочник

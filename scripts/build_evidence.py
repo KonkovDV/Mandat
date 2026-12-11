@@ -314,7 +314,8 @@ def main() -> int:
     target.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: evidence[k] for k in ("rule_pack", "tests")}, ensure_ascii=False, indent=2))
     if evidence["tests"] is not None and evidence["tests"]["returncode"] == 0:
-        # Тексты для жюри: числа в метках ev: и форма слова за ними («2537 автотестов») — из записанного файла.
+        # Тексты для банков и инвесторов: числа в метках ev: и форма слова за ними («2537 автотестов»)
+        # берутся из записанного файла.
         sys.path.insert(0, str(ROOT / "scripts"))
         import sync_evidence_marks
 

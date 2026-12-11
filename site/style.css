@@ -302,7 +302,7 @@ figure.page-art.round { width: clamp(120px, 15vw, 184px); }
 .steps b { display: block; font-size: 18px; color: var(--ink-2); }
 .steps span { color: var(--muted); font-size: 15px; }
 
-/* Этапы соревнования: где мы сейчас */
+/* Этапы проекта: где мы сейчас */
 .stages { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .stages li { position: relative; padding: 14px 14px 14px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--card); }
 .stages li b { display: block; font-size: 16px; color: var(--ink-2); }
@@ -313,7 +313,7 @@ figure.page-art.round { width: clamp(120px, 15vw, 184px); }
 .stages li.now small { color: var(--accent); }
 @media (max-width: 820px) { .stages { grid-template-columns: minmax(0, 1fr); } }
 
-/* Критерии спринта: карточки с баллами */
+/* Критерии оценки: карточки с баллами */
 .criteria { list-style: none; margin: 22px 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
 .criteria li { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 20px 20px 18px 24px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .criteria li::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: var(--radius) 0 0 var(--radius); background: var(--accent); }
@@ -862,7 +862,7 @@ video { display: block; width: 100%; border-radius: 14px; border: 1px solid var(
 .toc a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--accent-soft) 70%, transparent); color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none; }
 .toc a:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Пять маршрутов на главной: жюри — во всю ширину, шаги линией; остальные роли — по два в ряд. */
+/* Пять маршрутов на главной: эксперты — во всю ширину, шаги линией; остальные роли — по два в ряд. */
 .routes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
 .route { display: flex; flex-direction: column; gap: 12px; padding: 22px 22px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); box-shadow: var(--shadow); }
 .route.featured { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: var(--glow); }
@@ -956,7 +956,7 @@ html.on-route body { padding-bottom: 80px; }
 @media print { .routebar, .pager-sec, .roles, .audience, .toc, .foot-map { display: none !important; } }
 
 /* ---------- Главная: одна история для любого посетителя ----------
-   Первый экран — вопрос и два действия, остальные ссылки тише. Этапы соревнования — одной строкой под ним.
+   Первый экран — вопрос и два действия, остальные ссылки тише. Этапы проекта — одной строкой под ним.
    Четыре ответа объяснены словами. Подробности для специалистов и частые вопросы свёрнуты (<details>),
    маршруты по ролям — короткими карточками, слова сайта — в словаре. */
 .hero-links { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 10px 0 0; }
@@ -970,6 +970,8 @@ html.on-route body { padding-bottom: 80px; }
 /* Пройденный этап — имя и галочка; его итог остаётся в разметке для экранных дикторов. */
 .strip .stages li.done small { font-size: 0; }
 .strip .stages li.done b::after { content: " ✓"; color: var(--ok); }
+/* Будущий этап — только имя, чтобы этапы шли одной строкой; срок и итог тоже остаются для экранных дикторов. */
+.strip .stages li:not(.done):not(.now) small { font-size: 0; }
 @media (max-width: 700px) { .strip { padding: 12px 0; } .strip .stages li:not(.now) { display: none; } }
 /* Телефон: сначала схема цепочки — она объясняет продукт, портрет меньше и после неё. */
 @media (max-width: 600px) { .hero-art .live { order: -1; } .hero-art .anna { width: min(62%, 250px); } }
@@ -1012,7 +1014,7 @@ html.on-route body { padding-bottom: 80px; }
 }
 @media (max-width: 340px) { .kpi { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- Критерии, спринт 2: три задачи фокуса и шесть карточек «главный результат — что сделано — где проверить».
+/* ---------- Критерии: три задачи фокуса и шесть карточек «главный результат — что сделано — где проверить».
    Подробные доказательства со ссылками свёрнуты под карточками; поиск их раскрывает, а сводку прячет. */
 .focus { list-style: none; margin: 16px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
 .focus li { position: relative; padding: 16px 18px 16px 56px; border-radius: var(--radius); background: var(--ok-bg); }

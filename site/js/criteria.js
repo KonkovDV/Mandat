@@ -1,4 +1,4 @@
-// Критерии: вкладки этапов и поиск по всем критериям сразу; адрес #s1, #s2, #s3 или #c открывает вкладку.
+// Критерии: вкладки разделов и поиск по всем критериям сразу; адрес #crit, #next или #req открывает вкладку.
 import "./common.js";
 import { tabs } from "./tabs.js";
 
@@ -6,7 +6,7 @@ const list = document.getElementById("tabs");
 const wanted = location.hash.slice(1);
 let ready = false;
 const control = tabs(list, (tab) => ready && history.replaceState(null, "", `#${tab.id.slice(2)}`));
-if (["s1", "s2", "s3", "c"].includes(wanted)) control.select(`t-${wanted}`);
+if (["crit", "next", "req"].includes(wanted)) control.select(`t-${wanted}`);
 ready = true;
 
 const q = document.getElementById("q");
@@ -32,7 +32,7 @@ q.addEventListener("input", () => {
       inPanel += on ? 1 : 0;
     }
     panel.hidden = inPanel === 0;
-    // Сводка спринта на время поиска уходит, свёрнутые доказательства с находками раскрываются.
+    // Сводка на время поиска уходит, свёрнутые доказательства с находками раскрываются.
     panel.classList.add("searching");
     for (const fold of panel.querySelectorAll("details")) fold.open = inPanel > 0;
     hits += inPanel;

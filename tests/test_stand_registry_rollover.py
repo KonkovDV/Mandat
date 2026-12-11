@@ -172,8 +172,8 @@ def test_full_registry_evicts_the_oldest_visitor_entry_and_keeps_the_baseline(tm
 
 
 def test_a_visitor_never_evicts_another_visitors_draft(tmp_path, monkeypatch):
-    """Находка внешнего аудита: при полном реестре черновик посетителя A вытеснял черновик посетителя B — у жюри
-    мог пропасть черновик, который оно только что записало. Теперь место уступают только записи той же сессии."""
+    """Находка внешнего аудита: при полном реестре черновик посетителя A вытеснял черновик посетителя B,
+    и гость стенда терял черновик, который только что записал. Теперь место уступают только записи той же сессии."""
     monkeypatch.setattr(conclusion_api, "MAX_PER_OGRN", 3)
     store = MemoryStore()
     app = _stand(tmp_path, store)

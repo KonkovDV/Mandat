@@ -39,7 +39,7 @@ def test_submitted_form_is_a_dated_record(monkeypatch, tmp_path):
     """Сданная форма не догоняет evidence.json, но только пока сама называет дату среза."""
     # Внутри make evidence число автотестов ещё собирается, и lint_claims его не сверяет: здесь сверяет.
     monkeypatch.delenv("MANDAT_EVIDENCE_BUILDING", raising=False)
-    monkeypatch.setattr(lint, "DATED_RECORDS", {"submission/FORM_SPRINT1.md": "31.10.2026"})
+    monkeypatch.setattr(lint, "DATED_RECORDS", {"submission/APPLICATION_v1.md": "31.10.2026"})
 
     (tmp_path / "submission").mkdir()
     (tmp_path / "evidence.json").write_text(
@@ -47,7 +47,7 @@ def test_submitted_form_is_a_dated_record(monkeypatch, tmp_path):
     )
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_redteam_fuzz.py").write_text("assert len(fuzz_rows) == 1\n", encoding="utf-8")
-    form = tmp_path / "submission" / "FORM_SPRINT1.md"
+    form = tmp_path / "submission" / "APPLICATION_v1.md"
     current = tmp_path / "README.md"
     current.write_text("1621 автотест проходит\n", encoding="utf-8")
     monkeypatch.setattr(lint, "ROOT", tmp_path)
@@ -60,4 +60,4 @@ def test_submitted_form_is_a_dated_record(monkeypatch, tmp_path):
     form.write_text("# Форма\n\n1621 автотест проходит\n", encoding="utf-8")
     hits = lint.evidence_count_hits()
     assert any("нет «срез на 31.10.2026»" in h for h in hits)
-    assert any(h.startswith("submission/FORM_SPRINT1.md:3:") for h in hits), "без даты числа проверяются"
+    assert any(h.startswith("submission/APPLICATION_v1.md:3:") for h in hits), "без даты числа проверяются"

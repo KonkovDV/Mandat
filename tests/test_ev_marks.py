@@ -1,4 +1,4 @@
-"""Метки ev: в текстах для жюри заполняются из evidence.json и сверяются с ним (scripts/sync_evidence_marks.py)."""
+"""Метки ev: в текстах заполняются из evidence.json и сверяются с ним (scripts/sync_evidence_marks.py)."""
 
 from __future__ import annotations
 
@@ -128,17 +128,17 @@ def test_table_rows_need_an_escaped_pipe_and_marks_need_words_before_them():
 def _repo(tmp_path: Path, text: str) -> Path:
     (tmp_path / "evidence.json").write_text(json.dumps(EVIDENCE, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "JURY.md").write_text(text, encoding="utf-8")
+    (tmp_path / "docs" / "EXPERTS.md").write_text(text, encoding="utf-8")
     (tmp_path / "var").mkdir()
     (tmp_path / "var" / "skip.md").write_text(f"x {mark('nope', '1')}\n", encoding="utf-8")
-    return tmp_path / "docs" / "JURY.md"
+    return tmp_path / "docs" / "EXPERTS.md"
 
 
 def test_check_lists_differences_and_write_fixes_them(tmp_path, capsys):
     doc = _repo(tmp_path, f"# Итог\n\nПроходят {mark('tests.passed', '2537')} автотестов.\n")
     assert marks.main(["--check", "--root", str(tmp_path)]) == 1
     err = capsys.readouterr().err
-    assert "docs/JURY.md:3: <!--ev:tests.passed--> ожидается «2541», в тексте «2537»" in err
+    assert "docs/EXPERTS.md:3: <!--ev:tests.passed--> ожидается «2541», в тексте «2537»" in err
     assert "ожидается «автотест», в тексте «автотестов»" in err
     assert marks.main(["--write", "--root", str(tmp_path)]) == 0
     assert doc.read_text(encoding="utf-8") == f"# Итог\n\nПроходят {mark('tests.passed', '2541')} автотест.\n"
@@ -149,7 +149,9 @@ def test_write_changes_nothing_when_a_key_is_unknown(tmp_path, capsys):
     text = f"Проходят {mark('tests.passed', '2537')} автотестов, {mark('tests.flaky', '0')} нестабильных.\n"
     doc = _repo(tmp_path, text)
     assert marks.main(["--write", "--root", str(tmp_path)]) == 1
-    assert "docs/JURY.md:1: <!--ev:tests.flaky-->: в evidence.json нет ключа «tests.flaky»" in capsys.readouterr().err
+    assert (
+        "docs/EXPERTS.md:1: <!--ev:tests.flaky-->: в evidence.json нет ключа «tests.flaky»" in capsys.readouterr().err
+    )
     assert doc.read_text(encoding="utf-8") == text
 
 

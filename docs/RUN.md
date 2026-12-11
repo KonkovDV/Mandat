@@ -35,7 +35,7 @@ python -m pytest
 docker pull ghcr.io/konkovdv/mandat:0.4.0
 ```
 
-## Стенд для жюри
+## Демо-стенд
 
 Консоль сотрудника на `/console/` — проверка, консультант, очередь юриста, допуск в ДБО и прогон — включается флагом `MANDAT_STAND=1` вне `pilot` и `prod`: `MANDAT_STAND=1 mandat serve --port 8000`. Сервер с доменом и HTTPS поднимает одна команда `bash scripts/deploy_stand.sh <домен>`; как передать ключ модели, проверить стенд и откатить выкладку — в [runbook стенда](STAND.md).
 
@@ -215,7 +215,7 @@ mandat incident-report --journal var/api/journal.jsonl --detected-at 2026-11-20T
 | `MANDAT_API_MAX_CONCURRENCY` | одновременных соединений у `mandat serve`; сверх них сразу 503, без очереди до таймаута | 64 |
 | `MANDAT_TRUSTED_PROXIES` | адреса или сети обратного прокси перед `mandat serve` через запятую (nginx на той же машине — `127.0.0.1`): только от них адрес клиента для лимитов берётся из `X-Forwarded-For`, прокси этот заголовок перезаписывает; `*` не принимается | пусто: за прокси все клиенты — один адрес, лимиты по адресу общие |
 | `MANDAT_AUTHZEN_PDP` | идентификатор точки решений AuthZEN: адрес `https` без запроса и фрагмента, например `https://mandat.bank.local` | на стенде — адрес запроса; в `pilot` и `prod` без неё метаданные AuthZEN отвечают 503 |
-| `MANDAT_API_JOURNAL` | журнал аудита HTTP API: запись о проверке пишется до сохранения отчёта; журнал не цел или недоступен — 503, отчёт не сохраняется | не задан: в `demo`, `dev` и `test` журнал API не ведётся, стенд жюри задаёт его сам (`/var/lib/mandat-stand/journal.jsonl`); в `pilot` и `prod` без него `POST /v1/cases` и действия разбора отвечают 503 |
+| `MANDAT_API_JOURNAL` | журнал аудита HTTP API: запись о проверке пишется до сохранения отчёта; журнал не цел или недоступен — 503, отчёт не сохраняется | не задан: в `demo`, `dev` и `test` журнал API не ведётся, демо-стенд задаёт его сам (`/var/lib/mandat-stand/journal.jsonl`); в `pilot` и `prod` без него `POST /v1/cases` и действия разбора отвечают 503 |
 | `MANDAT_MCP_TOKEN` | токен учётной записи из `MANDAT_API_USERS` (на стенде — `MANDAT_API_TOKEN`), от имени которой `mandat mcp` отвечает ИИ-агентам: роль и `audiences` решают, как в HTTP ([MCP для агентов](MCP.md)) | пусто: `mandat mcp` не стартует |
 
 ### Режим, журнал и ключи
@@ -309,6 +309,6 @@ node scripts/check_site_devices.js _site
 
 Задача CI `pages` собирает сайт на каждом PR и push в `main`. Публикация включается владельцем один раз: Settings → Pages → Source: GitHub Actions, затем Settings → Secrets and variables → Actions → Variables → `PAGES_ENABLED` = `true`. До этого публикация пропускается, а проверки остаются зелёными.
 
-## Перед сдачей
+## Перед выпуском
 
 `make check` на Linux, в WSL или Docker. По шагам — как в CI: `python -m ruff check src tests scripts tools`, `python -m ruff format --check src tests scripts tools`, `python -m mypy`, `python -m pytest --cov=mandat`, `python scripts/lint_claims.py`, `python scripts/check_links.py`, `python scripts/build_evidence.py --verify-source`. Числа для слайдов пересобирает `make evidence` на Linux.

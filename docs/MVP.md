@@ -69,12 +69,12 @@
 |---|---|---|
 | NFR-01 | Работа без сети | `mandat demo` идёт без сети |
 | NFR-02 | Одинаковый вход — одинаковый хеш отчёта | `test_report_is_reproducible_and_fully_sourced` |
-| NFR-03 | Скорость | медиана <!--ev:latency.median_ms\|ru1-->1,5<!--/ev--> мс, 95 % — быстрее <!--ev:latency.p95_ms\|ru1-->2,1<!--/ev--> мс на машине сборки `evidence.json`, без сети, реестров и модели (`evidence.json` → `latency`) |
+| NFR-03 | Скорость | медиана <!--ev:latency.median_ms\|ru1-->1,1<!--/ev--> мс, 95 % — быстрее <!--ev:latency.p95_ms\|ru1-->1,7<!--/ev--> мс на машине сборки `evidence.json`, без сети, реестров и модели (`evidence.json` → `latency`) |
 | NFR-04 | Ни одного ложного «подтверждено» на корпусе | <!--ev:synthetic_corpus.false_confirmed-->0<!--/ev--> из <!--ev:synthetic_corpus.negative_cases-->288<!--/ev-->, верхняя граница 95% около <!--ev:synthetic_corpus.false_confirmed_rate_upper95\|ru1%-->1,3<!--/ev-->% (`mandat eval --per-defect 6`) |
 | NFR-05 | У каждой находки есть источник | находку без ссылки создать нельзя (`Finding.__post_init__`) |
 | NFR-06 | API закрыт по умолчанию | без токенов 503, с неверным 401 |
 | NFR-07 | Минимум ПДн в выходах | в удостоверении нет ФИО, представитель записан HMAC-токеном |
-| NFR-08 | Формулировки для жюри под контролем | `python scripts/lint_claims.py` |
+| NFR-08 | Формулировки в материалах под контролем | `python scripts/lint_claims.py` |
 
 ## Как устроено
 
@@ -110,7 +110,7 @@
 - [x] Файл соответствия сверен с XSD `EMCHD_1` из открытой копии (sha256 — в [описании формата](FORMAT_NOTES.md)).
 - [ ] То же по схеме от оператора реестра — на пилоте.
 - [x] Пять интервью с представителями банков проведены (M-57, [итоги](discovery/INTERVIEWS.md)).
-- [ ] Опрос клиентов МСБ ([анкета](discovery/survey.md)) — к спринту 3, цифры банка в `scripts/effect_model.py` — к пилоту.
+- [ ] Опрос клиентов МСБ ([анкета](discovery/survey.md)) — до пилота, цифры банка в `scripts/effect_model.py` — на пилоте.
 
 Метрики — [EVALUATION](EVALUATION.md), план — [ROADMAP](ROADMAP.md).
 

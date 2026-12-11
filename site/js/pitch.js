@@ -53,7 +53,7 @@ function go(i, push = true) {
   const parts = [
     el("p", { class: "kicker", text: `${section}${s.kicker ? ` · ${s.kicker}` : ""}` }),
     el("h2", { text: s.title }),
-    ...(s.notes ? s.notes.split(/\n+/).map((p) => el("p", { text: p })) : [el("p", { class: "note", text: "Слайд приложения: открывается под вопрос жюри, текста выступления нет." })]),
+    ...(s.notes ? s.notes.split(/\n+/).map((p) => el("p", { text: p })) : [el("p", { class: "note", text: "Слайд приложения: открывается под вопрос эксперта или инвестора, текста выступления нет." })]),
   ];
   if (s.source) parts.push(el("p", { class: "fine", text: `Источник: ${s.source}` }));
   notes.replaceChildren(...parts);

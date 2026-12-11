@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-29T12:48:49+00:00",
+  "generated_at": "2026-12-11T19:01:46+00:00",
   "engine": "mandat/0.5.0",
   "source": {
-    "base_commit": "a46376523a4154538a12f43e5d6acd7ed67a9c23",
+    "base_commit": "dcc622740d9c0c1b910d074ea58f4631a051b354",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "515009772e21796cdf6e4d4bb4d99cf26c76c76a7ed60f0ddc5238b4a9792411",
+    "sha256": "ddfdf640372bcfcacf8933958436afbc178459e207996be024d857a9c994674b",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -187,15 +187,15 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.46,
-    "p95_ms": 2.08,
+    "median_ms": 1.1,
+    "p95_ms": 1.71,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "3215 passed in 238.10s (0:03:58)",
+    "summary": "3215 passed in 181.42s (0:03:01)",
     "passed": 3215,
     "collected": 3215,
     "coverage_percent": 96.0
@@ -279,6 +279,6 @@
         "failed": 0
       }
     },
-    "source": "Воркшоп «Данные, безопасность и комплаенс: что учесть до первого пилота», 20.11.2026: чек-лист «данные, основание, маршруты, права, завершение, проверка», матрица применимости и матрица готовности к пилоту"
+    "source": "Материалы «Данные, безопасность и комплаенс: что учесть до первого пилота», 20.11.2026: чек-лист «данные, основание, маршруты, права, завершение, проверка», матрица применимости и матрица готовности к пилоту"
   }
 }

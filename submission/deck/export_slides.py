@@ -170,7 +170,7 @@ def speaker_notes(data: dict) -> list[str]:
                 f"{pace:.1f} слова в секунду, предел {MAX_WORDS_PER_SECOND}"
             )
         last_end = s["end"]
-        title = s["title"] or ("Обложка" if s["n"] == 1 else "Финал")
+        title = s["title"] or ("Обложка" if s["n"] == 1 else "Заключение")
         rows.append(f"| {s['n']} | {title} | {s['time']} | {words} | {s['notes']} |")
     minutes = f"{last_end // 60}:{last_end % 60:02d}"
     head = [

@@ -280,7 +280,7 @@ const SLIDE_W = 12192000 / 914400; // LAYOUT_WIDE: 13,333 дюйма
 const BG_W = 2560, BG_H = 1440, BG_PX = BG_W / SLIDE_W; // фон тёмных слайдов: 192 точки на дюйм
 const jpeg = (buf) => "image/jpeg;base64," + buf.toString("base64");
 
-// Фон тёмных слайдов (обложка, раздел, финал). Если есть visuals/bg-lux.jpg из Figma — атласные волны с золотыми
+// Фон тёмных слайдов (обложка, раздел, заключение). Если есть visuals/bg-lux.jpg из Figma — атласные волны с золотыми
 // нитями; левая половина притемнена под белый текст. Без файла — сетка, нарисованная кодом (bgDark).
 const LUX = path.join(__dirname, "assets", "visuals", "bg-lux.jpg");
 let BG = null;

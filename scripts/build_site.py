@@ -549,7 +549,7 @@ def _economics(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def economics() -> dict[str, str]:
-    """Ценность для банка в базовом сценарии: те же значения, что в колоде, форме спринта и пакете аналитики.
+    """Ценность для банка в базовом сценарии: те же значения, что в колоде, анкете и пакете аналитики.
 
     Юнит-экономика — ``scripts/effect_model.py --unit`` (C-21), окупаемость, эффект и ставки — модель пакета
     аналитики, операции без согласия у юрлиц — обзоры Банка России в ``effect_scenarios.json`` (M-07, M-15).
@@ -633,7 +633,7 @@ def _law_rows() -> str:
     return "\n".join(rows)
 
 
-# ---------- Критерии: таблицы README — один источник для сайта и плана сдачи ----------
+# ---------- Критерии: таблицы README — один источник для сайта и пакета материалов ----------
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 CODE = re.compile(r"`([^`]+)`")
@@ -719,16 +719,15 @@ def _criteria() -> dict[str, Any]:
     readme = ROOT / "README.md"
     conditions = [
         {"name": _inline(cond, readme.relative_to(ROOT)), "answer": _inline(how, readme.relative_to(ROOT))}
-        for cond, how in _table(readme.read_text(encoding="utf-8"), "## Задача заказчика")
+        for cond, how in _table(readme.read_text(encoding="utf-8"), "## Задача банка")
     ]
-    final = [
+    upcoming = [
         {"name": _inline(want, base), "ready": _inline(ready, base), "next": _inline(nxt, base)}
-        for want, ready, nxt in _table(text, "## Спринт 3 и финал")
+        for want, ready, nxt in _table(text, "## Следующий этап: пилот")
     ]
     return {
-        "sprint1": scored("## Критерии спринта 1"),
-        "sprint2": scored("## Критерии спринта 2"),
-        "final": final,
+        "scored": scored("## Критерии оценки"),
+        "next": upcoming,
         "conditions": conditions,
     }
 
@@ -742,22 +741,20 @@ def _criteria_html(criteria: dict[str, Any]) -> dict[str, str]:
             items.append(f'<li><div class="head">{head}</div><p class="where">{row["answer"]}</p>{lack}</li>')
         return "\n".join(items)
 
-    final = "\n".join(
+    upcoming = "\n".join(
         f'<li><div class="head"><b>{row["name"]}</b></div><p class="where"><b>Готово:</b> {row["ready"]}</p>'
-        f'<p class="lack"><b>К 08.12:</b> {row["next"]}</p></li>'
-        for row in criteria["final"]
+        f'<p class="lack"><b>Следующий шаг:</b> {row["next"]}</p></li>'
+        for row in criteria["next"]
     )
     conditions = "\n".join(
         f'<li><div class="head"><b>{row["name"]}</b></div><p class="where">{row["answer"]}</p></li>'
         for row in criteria["conditions"]
     )
     return {
-        "crit_sprint1": scored(criteria["sprint1"]),
-        "crit_sprint2": scored(criteria["sprint2"]),
-        "crit_final": final,
+        "crit_scored": scored(criteria["scored"]),
+        "crit_next": upcoming,
         "crit_conditions": conditions,
-        "sprint1_total": str(sum(r["max"] for r in criteria["sprint1"])),
-        "sprint2_total": str(sum(r["max"] for r in criteria["sprint2"])),
+        "criteria_total": str(sum(r["max"] for r in criteria["scored"])),
     }
 
 
@@ -909,15 +906,15 @@ PAGE_NOTES = {
     "economics": ("Сколько стоит проверка и когда окупается «Мандат»", "economics"),
     "pilot": ("Шесть недель в тени, ворота до второго банка и роли сторон", "pilot"),
     "law": ("Какие акты действуют на дату и какие правила на них опираются", "law"),
-    "criteria": ("Ответ на каждый критерий трека и где его проверить", "criteria"),
+    "criteria": ("Ответ на каждый критерий оценки и где его проверить", "criteria"),
     "pitch": ("Презентация и текст выступления под каждым слайдом", "search"),
 }
 # Маршруты: шаг — страница (или раздел главной) и что на ней смотреть именно этой роли; в конце — документы глубже.
 ROUTES: tuple[dict[str, Any], ...] = (
     {
-        "id": "jury",
-        "title": "Жюри и эксперты",
-        "short": "Жюри",
+        "id": "experts",
+        "title": "Эксперты и инвесторы",
+        "short": "Эксперты",
         "time": "10 минут",
         "lead": "В порядке критериев: ответ с доказательством, захват, проверка, деньги и где что лежит.",
         "steps": (
@@ -925,11 +922,11 @@ ROUTES: tuple[dict[str, Any], ...] = (
             ("showcase", "Семь шагов: допуск платежа, отказ повтору, остановка после признаков захвата"),
             ("verify", "Подпись и статус удостоверения проверяет ваш браузер, без доступа к базе"),
             ("economics", "Проверка вручную и с «Мандатом»: стоимость и окупаемость на ваших допущениях"),
-            ("criteria", "Каждый критерий трека: что показываем, чего пока нет и где проверить"),
+            ("criteria", "Каждый критерий оценки: что показываем, что даст пилот и где проверить"),
         ),
         "docs": (
-            ("docs/JURY.md", "Для жюри: питч, демо и трудные вопросы"),
-            ("docs/SPRINT2.md", "Доказательства по критериям спринта 2"),
+            ("docs/EXPERTS.md", "Для экспертов: питч, демо и трудные вопросы"),
+            ("docs/CRITERIA.md", "Доказательства по критериям оценки"),
         ),
     },
     {
@@ -1004,7 +1001,7 @@ ROUTES: tuple[dict[str, Any], ...] = (
 )
 # Значки ролей — контуры в стиле значков схемы на главной: медаль, банк, весы, код, щит.
 ROLE_ICON = {
-    "jury": '<circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/>',
+    "experts": '<circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/>',
     "bank": '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="M12 2l8 5H4z"/>',
     "law": (
         '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>'
@@ -1121,7 +1118,7 @@ def _route_cards() -> str:
             for step, text in r["steps"]
         )
         docs = " · ".join(f'<a href="{REPO}/blob/main/{path}">{_esc(text)}</a>' for path, text in r["docs"])
-        featured = " featured" if r["id"] == "jury" else ""
+        featured = " featured" if r["id"] == "experts" else ""
         meta = f"{_steps_word(len(r['steps']))} · {r['time']}"
         head = f'<div><h3>{_esc(r["title"])}</h3><p class="route-meta">{meta}</p></div>'
         cards.append(
@@ -1163,7 +1160,7 @@ def _site_map(prefix: str = "") -> str:
     )
     docs = (
         f'<li><a href="{REPO}#readme">README и запуск</a></li>'
-        f'<li><a href="{REPO}/blob/main/docs/SPRINT2.md">Доказательства спринта 2</a></li>'
+        f'<li><a href="{REPO}/blob/main/docs/CRITERIA.md">Доказательства по критериям</a></li>'
         f'<li><a href="{REPO}/blob/main/LIMITS.md">Границы стенда</a></li>'
         f'<li><a href="{REPO}/blob/main/SECURITY.md">Безопасность</a></li>'
     )
@@ -1221,13 +1218,13 @@ def _routes_data() -> dict[str, Any]:
 
 
 def _stages(today: date) -> str:
-    """Этапы соревнования и где команда на дату сборки (по submission/README.md)."""
+    """Этапы проекта и где он на дату сборки (docs/ROADMAP.md, раздел «Этапы»)."""
     stages = (
-        ("Спринт 1", "до 01.11.2026", date(2026, 11, 1), "сдан"),
-        ("Онлайн-питч", "10–15.11.2026", date(2026, 11, 15), "полуфинал"),
-        ("Спринт 2", "16–29.11.2026", date(2026, 11, 29), "сдаём до 29.11"),
-        ("Спринт 3", "03–08.12.2026", date(2026, 12, 8), "пилот и масштаб"),
-        ("Финал", "11.12.2026", date(2026, 12, 11), "живое демо"),
+        ("Вертикальный срез", "10.2026", date(2026, 10, 31), "проверка на дату"),
+        ("Допуск для ДБО", "11.2026", date(2026, 11, 30), "релиз 0.5.0"),
+        ("Подготовка пилота", "12.2026–02.2027", date(2027, 2, 28), "протокол и данные"),
+        ("Теневой пилот", "03–04.2027", date(2027, 4, 30), "шесть недель"),
+        ("Эксплуатация", "с 11.2027", date(2028, 6, 30), "первая операция"),
     )
     items, current_set = [], False
     for name, when, end, word in stages:

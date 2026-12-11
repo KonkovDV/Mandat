@@ -73,7 +73,7 @@ video:
 	$(PY) submission/video/capture.py
 	node submission/video/build_video.js
 
-# Полная сдача: модель → колода → видео → документы и папка для облачного диска в var/submission.
+# Полная сборка: модель → колода → видео → документы и папка для облачного диска в var/submission.
 submission:
 	$(PY) submission/analytics/build_model.py
 	$(PY) submission/analytics/sensitivity.py

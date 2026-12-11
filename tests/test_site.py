@@ -225,18 +225,18 @@ def test_fonts_are_woff2_and_tables_scroll_inside_their_frame(site):
     assert "prefers-reduced-motion" in css and "@media print" in css
 
 
-def test_sprint_2_criteria_and_value_for_the_bank_come_from_the_model(site):
-    """Спринт 2 на первом экране после вопроса: шесть критериев на сто баллов; экономика — из модели, как в форме."""
+def test_criteria_and_value_for_the_bank_come_from_the_model(site):
+    """Критерии оценки на первом экране: шесть критериев на сто баллов; экономика — из модели, как в анкете."""
     page = _page(site)
     points = [int(p.split("–")[1]) for p in re.findall(r'<span class="pts">([^<]+)</span>', page)]
     assert points == [18, 22, 22, 16, 12, 10] and sum(points) == 100
-    assert page.index('id="sprint"') < page.index('id="pain"') < page.index('id="value"') < page.index('id="pilot"')
+    assert page.index('id="stages"') < page.index('id="pain"') < page.index('id="value"') < page.index('id="pilot"')
     values = build_site.economics()
     unit = build_site.effect_model.unit_economics()[1]
     assert values["unit_manual"] == build_site._num(round(float(unit["manual_check_rub"]) / 10) * 10)
     for key in ("unit_manual", "unit_mandat", "payback", "prevented", "incidents_9m", "loss_9m_bln"):
         assert values[key] in page, key
-    form = (ROOT / "submission" / "FORM_SPRINT2.md").read_text(encoding="utf-8")
+    form = (ROOT / "submission" / "APPLICATION.md").read_text(encoding="utf-8")
     for phrase in (
         f"около {values['unit_manual']} ₽",
         f"около {values['unit_mandat']} ₽",
@@ -324,14 +324,13 @@ def test_calculator_reads_the_model_of_the_analytics_package(site):
         assert f'<td class="n">{build_site._num(value)}</td>' in page
 
 
-def test_criteria_page_is_the_submission_plan(site):
-    """Критерии трека на сайте собраны из таблиц submission/README.md и README.md: расходиться им негде."""
+def test_criteria_page_is_the_materials_plan(site):
+    """Критерии оценки на сайте собраны из таблиц submission/README.md и README.md: расходиться им негде."""
     criteria = build_site._criteria()
-    assert len(criteria["sprint1"]) == 8 and sum(r["max"] for r in criteria["sprint1"]) == 100
-    assert [r["max"] for r in criteria["sprint2"]] == [18, 22, 22, 16, 12, 10]
-    assert criteria["final"] and criteria["conditions"]
+    assert [r["max"] for r in criteria["scored"]] == [18, 22, 22, 16, 12, 10]
+    assert criteria["next"] and criteria["conditions"]
     page = _page(site, "criteria")
-    for row in criteria["sprint1"] + criteria["sprint2"]:
+    for row in criteria["scored"]:
         assert row["name"] in page, row["name"]
 
 

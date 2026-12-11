@@ -36,7 +36,7 @@
 | Работа | Вывод | Где в коде |
 |---|---|---|
 | Geifman, El-Yaniv. *Selective Classification for Deep Neural Networks.* NeurIPS, 2017 (arXiv:1705.08500) | Система с отказом оценивается парой «риск — покрытие» | `coverage`, `auto_risk` в `eval/run.py` |
-| Angelopoulos, Bates. *A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification.* arXiv:2107.07511 | Гарантии покрытия при отказе — когда появится вероятностная часть | план спринта 2 для модели |
+| Angelopoulos, Bates. *A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification.* arXiv:2107.07511 | Гарантии покрытия при отказе — когда появится вероятностная часть | план для модели |
 | Brown, Cai, DasGupta. *Interval Estimation for a Binomial Proportion.* Statistical Science 16(2), 2001 | При малой выборке интервал Вилсона корректнее нормального | `eval/metrics.wilson_interval` |
 | Artstein, Poesio. *Inter-Coder Agreement for Computational Linguistics.* Computational Linguistics 34(4), 2008 | Согласие разметчиков — через κ, а не через долю совпадений | `eval/metrics.cohen_kappa` |
 
