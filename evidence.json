@@ -2,7 +2,7 @@
   "generated_at": "2026-11-29T12:48:49+00:00",
   "engine": "mandat/0.5.0",
   "source": {
-    "base_commit": "c5d76930c31394acc3335d2cb777b1308dea681b",
+    "base_commit": "743764645cde24ab18c3ef465a66676e016f59b5",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "8373f032881fb91a1b0cf7477293eaf148047d89717a9acea8661fc56ff454c5",
+    "sha256": "a5c2fe9fd50b770c45cdf98f26e9853d75864d393241745353a2359ec2514c90",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -195,9 +195,9 @@
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "3212 passed in 236.99s (0:03:56)",
-    "passed": 3212,
-    "collected": 3212,
+    "summary": "3215 passed in 238.10s (0:03:58)",
+    "passed": 3215,
+    "collected": 3215,
     "coverage_percent": 96.0
   },
   "pilot_readiness": {

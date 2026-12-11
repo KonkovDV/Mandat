@@ -1,14 +1,7 @@
-# Образ закреплён по дайджесту: новая версия ставится вручную вместе с прогоном тестов.
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
-
-# Образ от 16.11.2026 несёт zlib1g без исправления CVE-2026-85091 и libzstd1 без исправления CVE-2026-124851,
-# хотя Debian их уже выпустил в trixie-security. Обновляются только эти пакеты. Шаг убирается, когда
-# исправления войдут в образ. Версии закреплены, чтобы два образа одного коммита совпадали; если Debian
-# заменит версию в архиве и сборка упадёт, версия поднимается здесь же вместе с прогоном Trivy.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 libzstd1=1.5.7+dfsg-1+deb13u1 \
-    && rm -rf /var/lib/apt/lists/*
+# Образ закреплён по дайджесту: новая версия ставится вручную вместе с прогоном тестов и Trivy.
+# Образ от 09.12.2026: в нём уже исправлены glibc 2.41-12+deb13u6, OpenSSL 3.5.10-1~deb13u1, zlib1g
+# и libzstd1, поэтому отдельного шага apt-get нет. Версии пакетов сверены по SBOM образа с отчётом Trivy.
+FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

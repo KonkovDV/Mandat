@@ -8,6 +8,7 @@ ClusterFuzzLite гоняет цели часами (.github/workflows/cflite.yml
 from __future__ import annotations
 
 import importlib.util
+import json
 import random
 import sys
 from collections.abc import Callable
@@ -16,7 +17,7 @@ import pytest
 from conftest import ROOT
 
 from mandat.intake.case_loader import load_case_inline
-from mandat.intake.emchd import parse_emchd
+from mandat.intake.emchd import EmchdError, parse_emchd
 from mandat.intake.xml_safety import XmlRejected
 
 FUZZ = ROOT / "fuzz"
@@ -74,6 +75,38 @@ def test_xml_in_a_multibyte_encoding_is_rejected_not_raised(encoding):
     xml = f'<?xml version="1.0" encoding="{encoding}"?>\n<Доверенность ВерсФорм="EMCHD_1"/>'.encode()
     with pytest.raises(XmlRejected, match="кодировк"):
         parse_emchd(xml, doc_id="poa")
+
+
+POA = (ROOT / "examples" / "cases" / "01_ok" / "poa-root.xml").read_text(encoding="utf-8")
+FIO = '<СведФЛ><ФИО Фамилия="Лебедева" Имя="Ирина" Отчество="Петровна" /></СведФЛ>'
+CODE = '<МашПолн КодПолн="SYN-BANK-PAY-SIGN" '
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "where"),
+    [
+        # Находка fuzz_case: СведФЛ, записанный у представителя дважды, ронял приём исключением AmbiguousField.
+        (FIO, FIO * 2, "представитель 1"),
+        # Тот же путь у машиночитаемого полномочия: код и атрибутом, и вложенным элементом.
+        (CODE, '<МашПолн КодПолн="SYN-BANK-PAY-SIGN"><КодПолн>SYN-OTHER</КодПолн></МашПолн><МашПолн ', "полномочие 1"),
+    ],
+)
+def test_repeated_field_of_a_representative_or_an_authority_is_a_parse_error(old, new, where):
+    assert POA.count(old) == 1
+    with pytest.raises(EmchdError, match=where):
+        parse_emchd(POA.replace(old, new).encode(), doc_id="poa")
+
+
+def test_case_with_a_repeated_representative_field_reports_the_document_not_crashes():
+    manifest = {
+        "case_id": "c",
+        "organization": {"inn": "7729985006"},
+        "operation": {"code": "PAYMENT_SIGN", "date": "2026-10-20"},
+        "documents": [{"id": "poa-root", "kind": "emchd_xml", "content": POA.replace(FIO, FIO * 2)}],
+    }
+    _load("fuzz_case").test_one_input(json.dumps(manifest, ensure_ascii=False).encode())
+    case = load_case_inline(manifest)
+    assert [(e.doc_id, "представитель 1" in e.error) for e in case.intake_errors] == [("poa-root", True)]
 
 
 def test_inline_document_that_is_not_text_is_an_intake_error_of_that_document():

@@ -198,7 +198,10 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
     rep_spec = spec["lists"]["representatives"]
     for index, node in enumerate(root.findall(list_paths["representatives"]), start=1):
         kinds.append(_representative_kind(node, spec["representative_kinds"]))
-        fields = {name: xpath.read(node, sub) for name, sub in rep_spec["fields"].items()}
+        try:
+            fields = {name: xpath.read(node, sub) for name, sub in rep_spec["fields"].items()}
+        except xpath.AmbiguousField as exc:
+            raise EmchdError(f"представитель {index}: {exc}") from exc
         reps.append(Person(full_name=_fio(fields), inn=fields.get("inn"), snils=fields.get("snils")))
         if not fields.get("last_name") or not fields.get("first_name"):
             gaps.append(f"representative.{index}.fio")
@@ -209,7 +212,10 @@ def parse_emchd(data: bytes | str, *, doc_id: str) -> PowerOfAttorney:
     authorities: list[Authority] = []
     machine = spec["lists"]["authorities_machine"]
     for index, node in enumerate(root.findall(list_paths["authorities_machine"]), start=1):
-        fields = {name: xpath.read(node, sub) for name, sub in machine["fields"].items()}
+        try:
+            fields = {name: xpath.read(node, sub) for name, sub in machine["fields"].items()}
+        except xpath.AmbiguousField as exc:
+            raise EmchdError(f"полномочие {index}: {exc}") from exc
         locator = xpath.locator(root_tag, list_paths["authorities_machine"], index)
         ref = EvidenceRef(doc_id, sha, locator, quote=fields.get("name"))
         authorities.append(
