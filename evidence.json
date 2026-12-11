@@ -192,7 +192,14 @@
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
-  "tests": null,
+  "tests": {
+    "command": "python -m pytest -q",
+    "returncode": 0,
+    "summary": "3215 passed in 178.33s (0:02:58)",
+    "passed": 3215,
+    "collected": 3215,
+    "coverage_percent": 96.0
+  },
   "pilot_readiness": {
     "command": "python -m pytest -rA tests/test_access_matrix.py tests/test_api_errors.py tests/test_attestation_request_binding.py tests/test_attestation_validation.py tests/test_erase_case.py tests/test_incident_and_access_review.py::test_access_review_names_what_to_remove_or_assign tests/test_incident_and_access_review.py::test_both_deadlines_run_from_detection_not_one_after_another tests/test_incident_and_access_review.py::test_report_lists_who_touched_which_cases_before_detection tests/test_journal_minimisation.py tests/test_keymaterial.py tests/test_llm_chokepoint.py tests/test_pii_minimisation.py tests/test_pilot_checklist.py::test_every_network_module_is_a_declared_route tests/test_pilot_checklist.py::test_every_personal_field_has_a_purpose tests/test_pilot_checklist.py::test_fields_without_a_purpose_do_not_reach_the_report tests/test_readyz_and_pilot_compose.py tests/test_restore_check.py tests/test_server_log_scrub.py tests/test_token_lifecycle.py",
     "checks": {
