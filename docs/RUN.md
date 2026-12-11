@@ -258,7 +258,7 @@ mandat incident-report --journal var/api/journal.jsonl --detected-at 2026-11-20T
 
 В модель уходит не больше 12 000 знаков строк устава о полномочиях после замены ФИО метками: длиннее — модель не вызывается, ответ дают правила. Ответ модели ограничен 600 токенами для фактов устава и 400 — для пояснения.
 
-Консультант живого стенда работает на российской модели YandexGPT Pro 5.1 в Yandex Cloud AI Studio: стенд стоит в Yandex Cloud, а OpenRouter на запросы с российских серверов отвечает 403. Модель с открытыми весами для контура банка — `mistralai/mistral-small-3.2-24b-instruct`, её ставят на свою видеокарту. Как выбирали — в [замере моделей](ADVISORY_MODELS.md). Подключение через Yandex AI Studio:
+Для консультанта стенда выбрана российская модель YandexGPT Pro 5.1 в Yandex Cloud AI Studio: стенд выкладывается в Yandex Cloud, а OpenRouter на запросы с российских серверов отвечает 403. Модель с открытыми весами для контура банка — `mistralai/mistral-small-3.2-24b-instruct`, её ставят на свою видеокарту. Как выбирали — в [замере моделей](ADVISORY_MODELS.md). Подключение через Yandex AI Studio:
 
 ```bash
 MANDAT_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1

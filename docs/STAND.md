@@ -2,7 +2,7 @@
 
 Консоль сотрудника банка на `/console/` поверх HTTP API «Мандата». Посетитель проходит путь банка за пять минут: проверка полномочия с доказательством, пояснение консультанта, очередь юриста со сроками, допуск платежа в ДБО и остановка захвата, прогон кейсов с нулём ложных «ПОДТВЕРЖДЕНО». Данные вымышленные, профиль `demo`.
 
-Живой стенд: [консоль сотрудника](https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/) по HTTPS через API Gateway Yandex Cloud ([как устроено](#https-через-api-gateway-yandex-cloud)); машину в Yandex Cloud развернул `scripts/deploy_stand.sh`. Консультант работает на YandexGPT Pro 5.1 через Yandex AI Studio ([модель консультанта](#модель-консультанта)).
+Стенд выкладывается на машину в Yandex Cloud скриптом `scripts/deploy_stand.sh` и открывается по HTTPS через API Gateway Yandex Cloud ([как устроено](#https-через-api-gateway-yandex-cloud)). Консультант стенда работает на YandexGPT Pro 5.1 через Yandex AI Studio ([модель консультанта](#модель-консультанта)).
 
 Консоль включается флагом `MANDAT_STAND=1` и работает только в режимах `demo`, `dev`, `test`: в `pilot` и `prod` сервис с этим флагом не стартует. Каждая сессия браузера получает свои учётные записи API — оператор, юрист (`reviewer` со специализацией `lawyer`) и система ДБО (`dbo`); токены остаются на сервере, кейсы одной сессии другой не видны, прав администратора и удаления у консоли нет.
 
@@ -34,7 +34,7 @@ MANDAT_STAND_LLM_KEY_FILE=/root/mandat-llm.key bash scripts/deploy_stand.sh stan
 
 ## Модель консультанта
 
-Живой стенд стоит в Yandex Cloud, и консультант работает на YandexGPT Pro 5.1 через Yandex AI Studio: модель российская, запросы к ней остаются в России. OpenRouter на запросы с российских серверов отвечает 403 «Access denied by security policy», поэтому стенд в России ходит к модели через AI Studio, а OpenRouter остаётся каналом замера открытых моделей. В замере на наборе v1 (18 фрагментов уставов) на сервере стенда YandexGPT Pro 5.1 нашла 17 из 17 ограничений устава без лишних фактов, медиана ответа — 0,64 с ([замер](ADVISORY_MODELS.md#стенд-в-yandex-cloud-yandexgpt-pro-51)).
+Стенд рассчитан на Yandex Cloud, и консультант работает на YandexGPT Pro 5.1 через Yandex AI Studio: модель российская, запросы к ней остаются в России. OpenRouter на запросы с российских серверов отвечает 403 «Access denied by security policy», поэтому стенд в России ходит к модели через AI Studio, а OpenRouter остаётся каналом замера открытых моделей. В замере на наборе v1 (18 фрагментов уставов) на сервере стенда YandexGPT Pro 5.1 нашла 17 из 17 ограничений устава без лишних фактов, медиана ответа — 0,64 с ([замер](ADVISORY_MODELS.md#yandexgpt-pro-51-в-yandex-cloud)).
 
 Выкладка с YandexGPT Pro 5.1: ключ API AI Studio, адрес и модель с каталогом Yandex Cloud, без полей OpenRouter. Хост `ai.api.cloud.yandex.net` скрипт берёт из адреса.
 
@@ -199,7 +199,7 @@ CORS отвечает сам шлюз, блоком `x-yc-apigateway.cors` сп�
           X-Mandat-Gateway: <секрет из /etc/mandat-stand.env>
 ```
 
-Повторная выкладка: `bash scripts/deploy_stand.sh <HOST>`. Режим, секрет, `MANDAT_STAND_ORIGINS` и модель консультанта (строки `MANDAT_LLM_*`, на живом стенде — YandexGPT Pro 5.1) берутся из `/etc/mandat-stand.env`: без ключа модели (`MANDAT_STAND_LLM_KEY` или `MANDAT_STAND_LLM_KEY_FILE`) и `MANDAT_STAND_ORIGINS` в запуске выкладка эти строки не меняет. Секрет на машине: `grep ^MANDAT_STAND_GATEWAY_SECRET= /etc/mandat-stand.env`.
+Повторная выкладка: `bash scripts/deploy_stand.sh <HOST>`. Режим, секрет, `MANDAT_STAND_ORIGINS` и модель консультанта (строки `MANDAT_LLM_*`, для стенда выбрана YandexGPT Pro 5.1) берутся из `/etc/mandat-stand.env`: без ключа модели (`MANDAT_STAND_LLM_KEY` или `MANDAT_STAND_LLM_KEY_FILE`) и `MANDAT_STAND_ORIGINS` в запуске выкладка эти строки не меняет. Секрет на машине: `grep ^MANDAT_STAND_GATEWAY_SECRET= /etc/mandat-stand.env`.
 
 Проверка после правки шлюза:
 

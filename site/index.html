@@ -50,7 +50,6 @@ $header
       <p class="cta">
         <a class="btn primary" href="cases.html">Проверить на примере</a>
         <a class="btn" href="#video">Видео · 2,5 минуты</a>
-        <a class="btn live" href="https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/">Живой стенд</a>
       </p>
       <p class="hero-links">
         <a class="more" href="showcase.html">Захват компании по шагам</a>
@@ -175,9 +174,9 @@ $scrub_rows
       <div><dt><span class="badge review">на разбор</span></dt><dd>Есть спорное: директор сменился недавно, в уставе стоит порог суммы. Решает человек, досье уже собрано.</dd></div>
       <div><dt><span class="badge gap">недостаточно данных</span></dt><dd>Источник не ответил или документа нет. Вместо «да» банк получает список того, чего не хватает.</dd></div>
     </dl>
-    <p class="note">Модель ИИ банк включает по желанию и ставит в своём контуре, например Mistral Small 3.2 с открытыми весами. На живом стенде консультант работает на российской YandexGPT Pro 5.1 в Yandex Cloud. Модель приносит дословную цитату из устава, а ответ выносят правила. Нет цитаты — нет факта.</p>
+    <p class="note">Модель ИИ банк включает по желанию и ставит в своём контуре, например Mistral Small 3.2 с открытыми весами. Модель приносит дословную цитату из устава, а ответ выносят правила. Нет цитаты — нет факта.</p>
     <h3 class="reveal">Контракт допуска перед платежом готов</h3>
-    <p class="reveal">На стенде работает сценарий: ДБО присылает удостоверение и операцию — компанию, день, сумму, получателя — и получает «допустить» или причины отказа. Повтор того же запроса и сумма больше проверенной получают отказ. Для ИТ: это <code>POST /v1/operations/authorize</code> и тот же допуск по стандарту OpenID AuthZEN 1.0.</p>
+    <p class="reveal">В демо работает сценарий: ДБО присылает удостоверение и операцию — компанию, день, сумму, получателя — и получает «допустить» или причины отказа. Повтор того же запроса и сумма больше проверенной получают отказ. Для ИТ: это <code>POST /v1/operations/authorize</code> и тот же допуск по стандарту OpenID AuthZEN 1.0.</p>
     <a class="more" href="showcase.html">Пройти сценарий по шагам</a>
   </div>
 </section>
@@ -272,7 +271,7 @@ $scrub_rows
         <dt>В модель</dt>
         <dd>Директор <mark class="tag">[ДИРЕКТОР]</mark>, ИНН <mark class="tag">[ИНН:d4d89e6e604b4e26]</mark>, паспорт <mark class="tag">[ПАСПОРТ:49e56e8994ff1f52]</mark>, вправе заключать сделки <mark class="keep">до 1&nbsp;000&nbsp;000 рублей</mark></dd>
       </dl>
-      <p class="fine">Строка вымышленная. Имя заменяет <code>privacy/names.py</code>, номера — HMAC-псевдонимы из <code>privacy/pii.py</code> на ключе стенда. Сумма остаётся: модели она нужна, человека она не выдаёт.</p>
+      <p class="fine">Строка вымышленная. Имя заменяет <code>privacy/names.py</code>, номера — HMAC-псевдонимы из <code>privacy/pii.py</code> на демо-ключе. Сумма остаётся: модели она нужна, человека она не выдаёт.</p>
     </div>
     <details class="fold">
       <summary>Для службы безопасности: что закрыто в коде и в цепочке поставки</summary>
@@ -294,7 +293,7 @@ $scrub_rows
       <h3>Цепочка поставки</h3>
       <ul class="ticks">
         <li>Зависимости ставятся только из lock-файлов с хешами. pip-audit и Trivy проверяют каждый PR и ещё дважды в неделю.</li>
-        <li>Для каждого коммита в <code>main</code> собираются SBOM CycloneDX и подписанное происхождение сборки. У <a href="$repo/releases/tag/v0.5.1">релиза 0.5.1</a> каждый файл подписан Sigstore, образ контейнера лежит в GHCR со своей аттестацией.</li>
+        <li>Для каждого коммита в <code>main</code> собираются SBOM CycloneDX и подписанное происхождение сборки. У <a href="$repo/releases/tag/v0.5.2">релиза 0.5.2</a> каждый файл подписан Sigstore, образ контейнера лежит в GHCR со своей аттестацией.</li>
         <li>CodeQL, OpenSSF Scorecard и gitleaks по всей истории git. Разбор входа фаззится в ClusterFuzzLite: XML МЧД, выписка ЕГРЮЛ, манифест кейса, маскировка ПДн и пачки мониторинга.</li>
         <li>Действия CI закреплены по SHA, у токена минимальные права. Сайт ничего не грузит со сторонних адресов: это запрещает его политика CSP.</li>
       </ul>
@@ -381,13 +380,12 @@ $scrub_rows
     <ul class="links reveal">
       <li><a href="materials/Mandat.pdf">Презентация, PDF</a> · <a href="materials/Mandat.pptx">PPTX</a></li>
       <li><a href="materials/Mandat_demo.mp4">Видео-демо, две с половиной минуты</a></li>
-      <li><a href="https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/">Живой стенд: консоль сотрудника по HTTPS, данные вымышлены</a></li>
       <li><a href="materials/Mandat_analytics_all.pdf">Пакет аналитики: проект, модель, рынок, план внедрения</a></li>
       <li><a href="materials/Mandat_financial_model.xlsx">Финансовая модель, Excel</a></li>
       <li><a href="$repo#readme">Код и запуск одной командой</a></li>
       <li><a href="$repo/blob/main/docs/legal/README.md">Пакет для юриста банка: карточка нормы на каждое правило</a></li>
       <li><a href="$repo/blob/main/SECURITY.md">Безопасность</a></li>
-      <li><a href="$repo/blob/main/LIMITS.md">Границы стенда</a></li>
+      <li><a href="$repo/blob/main/LIMITS.md">Границы MVP</a></li>
     </ul>
   </div>
 </section>

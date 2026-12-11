@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-11T19:34:56+00:00",
-  "engine": "mandat/0.5.1",
+  "generated_at": "2026-12-11T20:11:30+00:00",
+  "engine": "mandat/0.5.2",
   "source": {
-    "base_commit": "0d9d9d5f84fe178602792e8b7dfbadae0d1a4559",
+    "base_commit": "74931025b433ac0fa5ca2a53277de1cac845dd15",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "50a2f8dd9a1e73ed8aa50ed908b343e6e7d6bd397c9750ace0dbff21d1c4229e",
+    "sha256": "7a4059f55a16cfac24ed973ba7e7c13a615ebdeaf64f789dfae2dee8d978943d",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -33,59 +33,59 @@
     "results": {
       "01_ok": {
         "verdict": "needs_review",
-        "reproducibility_hash": "ce307bbcc1dc0cb1df0e6ce74e7fd08e6c2508ee305377642031a39794114168"
+        "reproducibility_hash": "cb9996a5893d1592b56d59dd6d78ce464c05f99f9afdeacf142e1f57cb65f8d9"
       },
       "02_director_without_poa": {
         "verdict": "needs_review",
-        "reproducibility_hash": "467e95f7c3f68a3a50b9f36428982e3c2aaaed7ff39e7e266a1ab1c7ee255c0b"
+        "reproducibility_hash": "f101cc78001310d8ac18a0e7b9415338e7780ee0a22d1bfb14288402fb2fbdf5"
       },
       "03_subdelegation_ok": {
         "verdict": "needs_review",
-        "reproducibility_hash": "f5febd63f455326d819de524ddd7351bf748d96757453e429787d5926be63fcc"
+        "reproducibility_hash": "136968e7373c51857f9a124531d2fb8ee2811f4e708aa8356faa69b8cb35a034"
       },
       "04_subdelegation_forbidden": {
         "verdict": "refuted",
-        "reproducibility_hash": "080c2b1d3553c45dbe5690b9d10a13196c967b2bf23e2abf2f112239536fd8ff"
+        "reproducibility_hash": "0c09af91e9941221a0413e2c9cd1ac459bd5fd5b9eae5df70baf12113622c9eb"
       },
       "05_director_changed": {
         "verdict": "needs_review",
-        "reproducibility_hash": "bc2bcbee863710d60fe335ae121d3377032b44b74fe89c0a3ab390bad4bc8bd7"
+        "reproducibility_hash": "fb467e4f951b04fb35beddbdb93934419531adace056b1c6724602953ddf7465"
       },
       "06_text_authority": {
         "verdict": "needs_review",
-        "reproducibility_hash": "b0aa4b8abe24b8bc826bb314ebe37e9301ecd1c0fc831c8f33fa43cdeb5db304"
+        "reproducibility_hash": "28932b95b03374a213c1fdc087f99e379bf80fbbc05d032fad943378477566de"
       },
       "07_revoked": {
         "verdict": "refuted",
-        "reproducibility_hash": "0b5530acfc739981304957b4e7a2c386cecc02d94fab965ec9023ad5803b4fb0"
+        "reproducibility_hash": "a3766a2451cf68419a671ca2cd5936757b78b94250662de572a94bdde43c7c3a"
       },
       "08_registry_unavailable": {
         "verdict": "insufficient_data",
-        "reproducibility_hash": "8e49fdd8e13a840209a9bd1d8cf1a1470e6b47205a5b98ed3cf9a41d901a4aae"
+        "reproducibility_hash": "b9ae7c468ab6faddd4726bc7b1a59579c0008423e852aa6e730f67e4f60305ae"
       },
       "09_charter_limit": {
         "verdict": "needs_review",
-        "reproducibility_hash": "941492df2c27b109bfbee051c124a36d9c4cf45ec9b003401175271bf66051c1"
+        "reproducibility_hash": "2ba0003c3cdbe26992fc71cdb770e5c19231389ccf410443615d63624475fbf1"
       },
       "10_old_director_poa": {
         "verdict": "needs_review",
-        "reproducibility_hash": "1f734d059b88a78224a3478caa7299eb1f44c3273b56716574b808ba67cbae25"
+        "reproducibility_hash": "2a214db51483eb118162c0b6e37f73096afff43a99b86052e8c41ad404f1f5bb"
       },
       "11_parent_revoked": {
         "verdict": "refuted",
-        "reproducibility_hash": "7013d13ad96e9b19aaec286aa80f5e3e50a50819b523de681b55a1b6b2cbc747"
+        "reproducibility_hash": "1a2e4db77ecf73b8a09fde446f3ed1da62865ca85ead7b7e3c0bab6fcb019e7f"
       },
       "12_no_term": {
         "verdict": "needs_review",
-        "reproducibility_hash": "dc4491e4b30f1dc5205c8ba57ccddee4489574961f26897daa984db45d5e5388"
+        "reproducibility_hash": "fac2ff78ab980e7eaea95f50a06136161c8286e87ae13f43aa5e6e6630ebed4b"
       },
       "13_bankruptcy": {
         "verdict": "refuted",
-        "reproducibility_hash": "f559a24f4c755a664969a41f93964390d6ddac6a3e13c42fc8408d62d46b6c87"
+        "reproducibility_hash": "7efd31e5a754370c77d8cc2ed78fac1dc8b31f7f2e70796c0e54a25d514e0909"
       },
       "14_old_director_charter_cleared": {
         "verdict": "confirmed",
-        "reproducibility_hash": "b47142bb88442570846b305e7445abe2378db9fa9cbb6e6f06b9845a57d83c53"
+        "reproducibility_hash": "d3295068a093c7fdcc5b56d7979d4e3ca4b175634e6dfc58d1143a09e19a34a8"
       }
     }
   },
@@ -187,19 +187,12 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.13,
-    "p95_ms": 1.48,
+    "median_ms": 1.07,
+    "p95_ms": 1.53,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
-  "tests": {
-    "command": "python -m pytest -q",
-    "returncode": 0,
-    "summary": "3215 passed in 192.58s (0:03:12)",
-    "passed": 3215,
-    "collected": 3215,
-    "coverage_percent": 96.0
-  },
+  "tests": null,
   "pilot_readiness": {
     "command": "python -m pytest -rA tests/test_access_matrix.py tests/test_api_errors.py tests/test_attestation_request_binding.py tests/test_attestation_validation.py tests/test_erase_case.py tests/test_incident_and_access_review.py::test_access_review_names_what_to_remove_or_assign tests/test_incident_and_access_review.py::test_both_deadlines_run_from_detection_not_one_after_another tests/test_incident_and_access_review.py::test_report_lists_who_touched_which_cases_before_detection tests/test_journal_minimisation.py tests/test_keymaterial.py tests/test_llm_chokepoint.py tests/test_pii_minimisation.py tests/test_pilot_checklist.py::test_every_network_module_is_a_declared_route tests/test_pilot_checklist.py::test_every_personal_field_has_a_purpose tests/test_pilot_checklist.py::test_fields_without_a_purpose_do_not_reach_the_report tests/test_readyz_and_pilot_compose.py tests/test_restore_check.py tests/test_server_log_scrub.py tests/test_token_lifecycle.py",
     "checks": {

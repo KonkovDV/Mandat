@@ -64,15 +64,15 @@
 
 DeepSeek V4 Flash держит три порога из четырёх: до полноты 95 % ей не хватает одного ограничения из 69. Gemma 4 26B тоже держит три порога, у неё лучшая полнота — 98,6 %, но фильтр принимает только 70 % её фраз пояснения. Модель для контура выбирает тот же замер на видеокарте банка и уставах пилота, итог — подписанный протокол.
 
-YandexGPT стенда замеряется на наборе v2 с сервера в России, где работает Yandex AI Studio:
+YandexGPT замеряется на наборе v2 с сервера в России, где работает Yandex AI Studio:
 
 ```bash
 MANDAT_LLM_ALLOWED_HOSTS=ai.api.cloud.yandex.net EVAL_LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1 EVAL_LLM_API_KEY=<ключ AI Studio> python scripts/eval_advisory.py --models 'gpt://<каталог>/yandexgpt-5.1/latest,gpt://<каталог>/yandexgpt-lite/latest' --extra '{}' --workers 6 --timeout 60 --out var/eval/v2-yandexgpt.json
 ```
 
-## Стенд в Yandex Cloud: YandexGPT Pro 5.1
+## YandexGPT Pro 5.1 в Yandex Cloud
 
-Живой стенд работает на машине в Yandex Cloud. OpenRouter на запросы с российских серверов отвечает 403 «Access denied by security policy», поэтому консультант стенда ходит к модели через Yandex AI Studio: OpenAI-совместимый API `https://ai.api.cloud.yandex.net/v1`, модель `gpt://<каталог>/yandexgpt-5.1/latest` — YandexGPT Pro 5.1, `MANDAT_LLM_EXTRA={}`. Модель российская, запросы к ней остаются в России.
+Выкладка стенда рассчитана на машину в Yandex Cloud. OpenRouter на запросы с российских серверов отвечает 403 «Access denied by security policy», поэтому консультант стенда ходит к модели через Yandex AI Studio: OpenAI-совместимый API `https://ai.api.cloud.yandex.net/v1`, модель `gpt://<каталог>/yandexgpt-5.1/latest` — YandexGPT Pro 5.1, `MANDAT_LLM_EXTRA={}`. Модель российская, запросы к ней остаются в России.
 
 Замер v1, 18 уставов, до сверки вида и суммы: 28.11.2026, сервер стенда, тот же `scripts/eval_advisory.py` с `--extra '{}'` на 18 фрагментах уставов и 14 демо-кейсах; в таблице имя модели без `gpt://<каталог>/`:
 
@@ -139,9 +139,9 @@ MANDAT_LLM_ALLOWED_HOSTS=ai.api.cloud.yandex.net EVAL_LLM_BASE_URL=https://ai.ap
 
 ## Выбор
 
-Стенд работает на `gpt://<каталог>/yandexgpt-5.1/latest` — YandexGPT Pro 5.1 в Yandex Cloud AI Studio:
+Для стенда выбрана `gpt://<каталог>/yandexgpt-5.1/latest` — YandexGPT Pro 5.1 в Yandex Cloud AI Studio:
 
-- модель российская и работает в Yandex Cloud, как и сам стенд: запросы к ней остаются в России, а OpenRouter российским серверам отвечает 403;
+- модель российская и работает в Yandex Cloud, где выкладывается и стенд: запросы к ней остаются в России, а OpenRouter российским серверам отвечает 403;
 - на наборе v1 (18 фрагментов уставов) — 17 из 17 ограничений устава и ноль лишних фактов;
 - медиана ответа — 0,64 с, а редкий долгий ответ перехватывает запасной ответ по правилам через 8 с;
 - в замере фильтр пропустил 32 из 42 фраз пояснения; на стенде пояснение собирается из фактов отчёта без модели.
