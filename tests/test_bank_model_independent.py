@@ -34,15 +34,15 @@ def recompute(i: int) -> dict[str, float]:
     capacity = fte * cost_fte
     cash_saving = capacity * b["realization"]
     loss_op = b["loss_q"] / b["incidents_q"]
-    prevented = b["incidents_q"] * 4 * b["vtb_share"] * b["authority_share"] * loss_op
+    prevented = b["incidents_q"] * 4 * b["bank_share"] * b["authority_share"] * loss_op
     bank_loss = prevented * b["bank_loss_share"]
     effect_cash = cash_saving + bank_loss
     # Сопровождение и поддержка — услуга с НДС 22 % (банк не принимает его к вычету, п. 5 ст. 170 НК РФ);
     # плата за клиентов — лицензия на ПО из реестра, без НДС (пп. 26 п. 2 ст. 149 НК РФ).
-    sub_vtb = b["fixed_t1"] * (1 + b["vat"]) + b["clients"] * b["price_client"]
+    sub_bank = b["fixed_t1"] * (1 + b["vat"]) + b["clients"] * b["price_client"]
     integration = b["bank_integration_py"] * b["bank_it_cost"]
     one_off = b["impl_t1"] * (1 + b["vat"]) + integration + b["bank_infra"] + b["bank_security"]
-    annual_cost = sub_vtb + b["bank_support_py"] * b["bank_it_cost"]
+    annual_cost = sub_bank + b["bank_support_py"] * b["bank_it_cost"]
     y1 = effect_cash * b["ramp"] - annual_cost
     y2 = effect_cash - annual_cost
     return {
@@ -56,7 +56,7 @@ def recompute(i: int) -> dict[str, float]:
         "prevented": prevented,
         "bank_loss": bank_loss,
         "effect_cash": effect_cash,
-        "sub_vtb": sub_vtb,
+        "sub_bank": sub_bank,
         "one_off": one_off,
         "annual_cost": annual_cost,
         "y1_cash": y1,
@@ -81,9 +81,9 @@ def test_bank_sheet_recomputed_from_inputs_matches_the_model(i):
 
 @pytest.mark.parametrize("i", SCENARIOS)
 def test_prevented_loss_does_not_depend_on_the_number_of_operations(i):
-    """Ущерб = 4 квартала × потери за квартал × доля ВТБ × доля случаев с полномочиями: число операций сокращается."""
+    """Ущерб = 4 квартала × потери за квартал × доля банка × доля случаев с полномочиями: число операций сокращается."""
     b = {k: v[i] for k, v in BANK.items()}
-    assert b["prevented"] == pytest.approx(4 * b["loss_q"] * b["vtb_share"] * b["authority_share"], rel=1e-12)
+    assert b["prevented"] == pytest.approx(4 * b["loss_q"] * b["bank_share"] * b["authority_share"], rel=1e-12)
 
 
 @pytest.mark.parametrize("i", SCENARIOS)

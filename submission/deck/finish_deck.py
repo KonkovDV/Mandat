@@ -1,7 +1,7 @@
 """Доводит презентацию после build_deck.js: цвета темы, язык текста, alt-текст, метаданные, проверки.
 
-    python finish_deck.py ../slides/Mandat_VTB.pptx
-    python finish_deck.py --pdf ../slides/Mandat_VTB.pdf   # после экспорта в PDF
+    python finish_deck.py ../slides/Mandat.pptx
+    python finish_deck.py --pdf ../slides/Mandat.pdf   # после экспорта в PDF
 
 pptxgenjs записывает в тему стандартную палитру Office и подставляет имя файла
 картинки в alt-текст, если он не задан. Здесь палитра заменяется цветами из

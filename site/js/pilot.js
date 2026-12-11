@@ -62,7 +62,7 @@ if (planner) {
   });
   show(options[options.length - 1]);
   document.getElementById("copy-plan").addEventListener("click", (event) => {
-    const text = ["Теневой пилот «Мандата» в ВТБ: право подписи платёжных документов по МЧД", ...current.map((p) => `${p.name}: ${p.to ? `${fmt(p.from)} — ${fmt(p.to)}` : fmt(p.from)} — ${p.what}`), "Стоп-критерий: первое ложное «подтверждено»", location.href.split("#")[0]].join("\n");
+    const text = ["Теневой пилот «Мандата» в банке: право подписи платёжных документов по МЧД", ...current.map((p) => `${p.name}: ${p.to ? `${fmt(p.from)} — ${fmt(p.to)}` : fmt(p.from)} — ${p.what}`), "Стоп-критерий: первое ложное «подтверждено»", location.href.split("#")[0]].join("\n");
     copy(text, event.currentTarget);
   });
   planner.hidden = false;

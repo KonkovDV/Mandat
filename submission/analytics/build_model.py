@@ -1,9 +1,9 @@
-"""Финансовая модель «Мандата» на формулах Excel: эффект для ВТБ, рынок, три сценария, чувствительность, проверки.
+"""Финансовая модель «Мандата» на формулах Excel: эффект для банка, рынок, три сценария, чувствительность, проверки.
 
     python submission/analytics/build_model.py             # собрать, пересчитать в LibreOffice, проверить
     python submission/analytics/build_model.py --no-recalc # только записать формулы
 
-Параметры эффекта для ВТБ берутся из src/mandat/data/effect_scenarios.json (тот же файл читают калькулятор
+Параметры эффекта для банка берутся из src/mandat/data/effect_scenarios.json (тот же файл читают калькулятор
 и презентация), остальные допущения — из data/inputs.json. Результат: out/Mandat_financial_model.xlsx и
 out/model_values.json — значения после пересчёта, из которых build_docs.py берёт числа для документов.
 
@@ -134,11 +134,11 @@ def load() -> tuple[dict, dict]:
     three = lambda v: v if isinstance(v, list) else [v, v, v]  # noqa: E731
     presentation = {
         "code": "П",
-        "title": "Эффект для ВТБ: параметры презентации (effect_scenarios.json)",
+        "title": "Эффект для банка: параметры презентации (effect_scenarios.json)",
         "items": [
             {
                 "id": "clients",
-                "name": "Клиенты ВТБ — юрлица",
+                "name": "Клиенты банка — юрлица",
                 "unit": "млн",
                 # Как scripts/effect_model.py: все бизнес-клиенты × доля юрлиц; у ИП нет ЕГРЮЛ и устава.
                 "values": [effect["clientsAll"] * effect["legalEntityShare"] / 1e6] * 3,
@@ -146,7 +146,7 @@ def load() -> tuple[dict, dict]:
                 "key": True,
                 "source": (
                     f"{effect['clientsAll'] / 1e6:.1f}".replace(".", ",")
-                    + " млн предприятий и предпринимателей (пресс-релиз Группы ВТБ к МСФО за I полугодие 2026, "
+                    + " млн предприятий и предпринимателей (пресс-релиз банка к МСФО за I полугодие 2026, "
                     "29.07.2026; M-09, S05) × доля юрлиц "
                     + f"{effect['legalEntityShare'] * 100:.1f}".replace(".", ",")
                     + " % по реестру МСП на 10.07.2026 (M-20): у ИП нет ЕГРЮЛ и устава, МЧД от ИП «Мандат» не разбирает"
@@ -206,10 +206,10 @@ def load() -> tuple[dict, dict]:
                 "check": "—",
             },
             {
-                "id": "vtb_share",
-                "name": "Доля ВТБ в таких инцидентах",
+                "id": "bank_share",
+                "name": "Доля банка в таких инцидентах",
                 "unit": "доля",
-                "values": three(effect["vtbShare"]),
+                "values": three(effect["bankShare"]),
                 "type": "допущение",
                 "source": "Допущение команды (C-16)",
                 "check": "данные антифрода банка",
@@ -496,7 +496,7 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
     b = Columns(
         wb,
         "Эффект для банка",
-        "Эффект и окупаемость для ВТБ",
+        "Эффект и окупаемость для банка",
         "Ставки и ущерб повторяют расчёт презентации (C-15, C-16); деньги — млн ₽ в год без НДС, цены 2027 года",
         data["scenarios"],
     )
@@ -511,7 +511,7 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
         "hours_fte",
         "incidents_q",
         "loss_q",
-        "vtb_share",
+        "bank_share",
         "authority_share",
         "salary_ops",
         "bank_contrib",
@@ -620,11 +620,11 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
     )
     b.row(
         "prevented",
-        "Предотвращённый ущерб клиентов ВТБ",
+        "Предотвращённый ущерб клиентов банка",
         "млн ₽ в год",
-        lambda s, c: f"={a('ops_year', c)}*{a('vtb_share', c)}*{a('authority_share', c)}*{a('loss_op', c)}",
+        lambda s, c: f"={a('ops_year', c)}*{a('bank_share', c)}*{a('authority_share', c)}*{a('loss_op', c)}",
         MLN,
-        "операции × доля ВТБ × доля с полномочиями × средняя операция",
+        "операции × доля банка × доля с полномочиями × средняя операция",
     )
     b.row(
         "prevented_round",
@@ -671,8 +671,8 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
 
     b.section("4. Затраты банка")
     b.row(
-        "sub_vtb",
-        "Подписка «Мандата» для ВТБ",
+        "sub_bank",
+        "Подписка «Мандата» для банка",
         "млн ₽ в год",
         lambda s, c: f"={a('fixed_t1', c)}*(1+{a('vat', c)})+{a('clients', c)}*{a('price_client', c)}",
         MLN,
@@ -707,7 +707,7 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
         "annual_cost",
         "Ежегодные затраты банка",
         "млн ₽ в год",
-        lambda s, c: f"={a('sub_vtb', c)}+{a('bank_support_py', c)}*{a('bank_it_cost', c)}",
+        lambda s, c: f"={a('sub_bank', c)}+{a('bank_support_py', c)}*{a('bank_it_cost', c)}",
         MLN,
         "подписка + сопровождение силами банка",
     )
@@ -760,7 +760,7 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
         "price_share",
         "Подписка в доле прямого эффекта (ёмкость)",
         "доля",
-        lambda s, c: f"={a('sub_vtb', c)}/{a('effect_capacity', c)}",
+        lambda s, c: f"={a('sub_bank', c)}/{a('effect_capacity', c)}",
         PCT,
         "условие цены: не больше 15 %",
     )
@@ -768,7 +768,7 @@ def bank_sheet(wb: Workbook, inp: Inputs, data: dict) -> Columns:
         "price_share_cash",
         "Подписка в доле прямого эффекта (деньги)",
         "доля",
-        lambda s, c: f"={a('sub_vtb', c)}/{a('effect_cash', c)}",
+        lambda s, c: f"={a('sub_bank', c)}/{a('effect_cash', c)}",
         PCT,
         "справочно",
     )
@@ -819,7 +819,7 @@ def market_sheet(wb: Workbook, inp: Inputs, bank: Columns, data: dict) -> Column
         "banks_total",
         "banks_t1",
         "banks_t2",
-        "vtb_rel_share",
+        "bank_rel_share",
         "t1_rel_share",
         "t2_rel_share",
         "price_t3",
@@ -844,7 +844,7 @@ def market_sheet(wb: Workbook, inp: Inputs, bank: Columns, data: dict) -> Column
             kind="link",
         )
     for key, label in [
-        ("capacity", "Стоимость ручной проверки в ВТБ"),
+        ("capacity", "Стоимость ручной проверки в банке"),
         ("loss_op", "Средняя операция без согласия"),
     ]:
         m.row(
@@ -870,9 +870,9 @@ def market_sheet(wb: Workbook, inp: Inputs, bank: Columns, data: dict) -> Column
         "rel_total",
         "Отношений «банк — клиент-бизнес» в России",
         "млн",
-        lambda s, c: f"={a('clients', c)}/{a('vtb_rel_share', c)}",
+        lambda s, c: f"={a('clients', c)}/{a('bank_rel_share', c)}",
         MLN2,
-        "клиенты ВТБ / доля ВТБ",
+        "клиенты банка / доля банка",
     )
     m.row(
         "rel_t1",
@@ -900,11 +900,11 @@ def market_sheet(wb: Workbook, inp: Inputs, bank: Columns, data: dict) -> Column
     )
     m.row(
         "avg_t1",
-        "Клиентов-бизнесов у банка уровня 1, кроме ВТБ, в среднем",
+        "Клиентов-бизнесов у банка уровня 1, кроме первого, в среднем",
         "млн",
         lambda s, c: f"=({a('rel_t1', c)}-{a('clients', c)})/({a('banks_t1', c)}-1)",
         MLN3,
-        "(уровень 1 − ВТБ) / (банков уровня 1 − 1); база для подписки других банков",
+        "(уровень 1 − первый банк) / (банков уровня 1 − 1); база для подписки других банков",
     )
     m.row(
         "avg_t2",
@@ -1023,9 +1023,9 @@ def market_sheet(wb: Workbook, inp: Inputs, bank: Columns, data: dict) -> Column
         "pool_time",
         "Стоимость ручной проверки во всех банках",
         "млн ₽ в год",
-        lambda s, c: f"={a('capacity', c)}/{a('vtb_rel_share', c)}",
+        lambda s, c: f"={a('capacity', c)}/{a('bank_rel_share', c)}",
         MLN,
-        "ёмкость ВТБ / доля ВТБ в отношениях",
+        "ёмкость банка / доля банка в отношениях",
     )
     m.row(
         "pool_loss",
@@ -1184,8 +1184,8 @@ class Block:
 
         self.section("Входные данные (ссылки на «Допущения», «План», «Рынок»)")
         consts = [
-            ("vtb_year", "Год договора с ВТБ", "год", YEAR),
-            ("clients", "Клиенты-бизнесы ВТБ", "млн", MLN2),
+            ("bank_year", "Год договора с банком", "год", YEAR),
+            ("clients", "Клиенты-бизнесы банка", "млн", MLN2),
             ("fixed_t1", "Подписка уровня 1: постоянная часть", "млн ₽ в год", MLN),
             ("price_client", "Плата за активного клиента-бизнес", "₽ в год", MLN),
             ("fixed_t2", "Подписка уровня 2: постоянная часть", "млн ₽ в год", MLN),
@@ -1220,7 +1220,9 @@ class Block:
         ]
         for key, label, unit, fmt in consts:
             self.const(key, label, unit, f"={src(key)}", fmt)
-        self.const("avg_t1", "Клиентов у банка уровня 1, кроме ВТБ", "млн", f"={avg('avg_t1')}", MLN3, "лист «Рынок»")
+        self.const(
+            "avg_t1", "Клиентов у банка уровня 1, кроме первого", "млн", f"={avg('avg_t1')}", MLN3, "лист «Рынок»"
+        )
         self.const("avg_t2", "Клиентов у банка уровня 2", "млн", f"={avg('avg_t2')}", MLN3, "лист «Рынок»")
         for role in roles:
             self.const(
@@ -1300,20 +1302,20 @@ class Block:
 
         self.section("2. Договоры")
         self.series(
-            "vtb_new",
-            "Договор с ВТБ (1 — в этом году)",
+            "bank_new",
+            "Договор с банком (1 — в этом году)",
             "банков",
-            lambda col: f"=IF({y(col)}={c('vtb_year')},1,0)",
+            lambda col: f"=IF({y(col)}={c('bank_year')},1,0)",
             INT,
-            "год договора с ВТБ",
+            "год договора с банком",
         )
         self.series(
             "t1_new",
-            "Новые банки уровня 1, с ВТБ",
+            "Новые банки уровня 1, включая первый",
             "банков",
-            lambda col: f"={s('vtb_new', col)}+{s('new_t1', col)}",
+            lambda col: f"={s('bank_new', col)}+{s('new_t1', col)}",
             INT,
-            "ВТБ + другие",
+            "Первый банк + другие",
             start="=0",
             total=True,
         )
@@ -1355,7 +1357,7 @@ class Block:
         )
 
         self.section("3. Выручка, млн ₽ без НДС")
-        vtb_sub = f"({c('fixed_t1')}+{c('clients')}*{c('price_client')})"
+        bank_sub = f"({c('fixed_t1')}+{c('clients')}*{c('price_client')})"
         t1_sub = f"({c('fixed_t1')}+{c('avg_t1')}*{c('price_client')})"
         t2_sub = f"({c('fixed_t2')}+{c('avg_t2')}*{c('price_client')})"
         yr = self.rows["year"]
@@ -1369,12 +1371,12 @@ class Block:
             )
 
         self.series(
-            "rev_vtb",
-            "Подписка ВТБ",
+            "rev_bank",
+            "Подписка банка",
             "млн ₽",
             lambda col: (
-                f"=IF({y(col)}>{c('vtb_year')},{vtb_sub}*(1+{c('expansion')})"
-                f"^({y(col)}-{c('vtb_year')}-1)*{s('idx', col)},0)"
+                f"=IF({y(col)}>{c('bank_year')},{bank_sub}*(1+{c('expansion')})"
+                f"^({y(col)}-{c('bank_year')}-1)*{s('idx', col)},0)"
             ),
             MLN,
             "со следующего года после договора; растёт с новыми операциями; индексируется",
@@ -1411,7 +1413,7 @@ class Block:
             "rev_sub",
             "Подписка всего",
             "млн ₽",
-            lambda col: f"={s('rev_vtb', col)}+{s('rev_t1', col)}+{s('rev_t2', col)}",
+            lambda col: f"={s('rev_bank', col)}+{s('rev_t1', col)}+{s('rev_t2', col)}",
             MLN,
             "",
             total=True,
@@ -1430,7 +1432,7 @@ class Block:
             "Годовая подписка на конец года (ARR)",
             "млн ₽ в год",
             lambda col: (
-                f"=IF({y(col)}>={c('vtb_year')},{vtb_sub}*(1+{c('expansion')})^({y(col)}-{c('vtb_year')})"
+                f"=IF({y(col)}>={c('bank_year')},{bank_sub}*(1+{c('expansion')})^({y(col)}-{c('bank_year')})"
                 f"*{s('idx', col)},0)+{cohort(t1_sub, 'new_t1', col, True)}+{cohort(t2_sub, 'new_t2', col, True)}"
             ),
             MLN,
@@ -1891,13 +1893,13 @@ def summary_sheet(wb: Workbook, blocks: list[Block], bank: Columns, market: Colu
     rows: dict[str, int] = {}
     r = 5
     items = [
-        ("Эффект для ВТБ", None),
+        ("Эффект для банка", None),
         ("fte_round", "Ручная проверка, ставок", "ставок", "bank", INT),
         ("prevented_round", "Предотвращённый ущерб клиентов", "млн ₽ в год", "bank", INT),
         ("effect_capacity", "Прямой эффект банка: ёмкость", "млн ₽ в год", "bank", MLN),
         ("effect_cash", "Прямой эффект банка: деньги", "млн ₽ в год", "bank", MLN),
-        ("sub_vtb", "Подписка для ВТБ (цены 2027)", "млн ₽ в год", "bank", MLN),
-        ("payback_cash", "Окупаемость для ВТБ: деньги", "месяцев", "bank", MONTHS),
+        ("sub_bank", "Подписка для банка (цены 2027)", "млн ₽ в год", "bank", MLN),
+        ("payback_cash", "Окупаемость для банка: деньги", "месяцев", "bank", MONTHS),
         ("roi_cash", "Отдача за 3 года на вложенный рубль: деньги", "раз", "bank", '0.0"×";(0.0"×");"–"'),
         ("Рынок", None),
         ("tam", "TAM: все банки России", "млн ₽ в год", "market", MLN),
@@ -2192,9 +2194,9 @@ def checks_sheet(wb: Workbook, blocks: list[Block], bank: Columns, market: Colum
             "итоги 2027–2031",
         )
         add(
-            "Подписка = ВТБ + уровень 1 + уровень 2",
+            "Подписка = первый банк + уровень 1 + уровень 2",
             scen,
-            f"={sh}!K{b.rows['rev_vtb']}+{sh}!K{b.rows['rev_t1']}+{sh}!K{b.rows['rev_t2']}",
+            f"={sh}!K{b.rows['rev_bank']}+{sh}!K{b.rows['rev_t1']}+{sh}!K{b.rows['rev_t2']}",
             f"={sh}!K{b.rows['rev_sub']}",
             f"ABS(E{r}-D{r})<0.000001",
             "",
@@ -2337,8 +2339,9 @@ def sources_sheet(wb: Workbook, data: dict) -> None:
             ws[f"{col}{i}"].font = font(TEXT if col in "AB" else MUTED, size=9 if col not in "AB" else 10)
             ws[f"{col}{i}"].alignment = Alignment(wrap_text=True, vertical="top")
             ws[f"{col}{i}"].border = BOTTOM
-        ws[f"F{i}"].hyperlink = src["url"]
-        ws[f"F{i}"].font = font(COBALT, size=9)
+        if src["url"]:
+            ws[f"F{i}"].hyperlink = src["url"]
+            ws[f"F{i}"].font = font(COBALT, size=9)
     widths(ws, {"A": 6, "B": 60, "C": 60, "D": 12, "E": 13, "F": 50})
     ws.freeze_panes = "A5"
     page(ws)
@@ -2349,10 +2352,7 @@ def cover_sheet(wb: Workbook, data: dict, checks: dict, summary: dict[str, int])
     ws.sheet_view.showGridLines = False
     ws["B2"] = "Мандат — финансовая модель"
     ws["B2"].font = font(NAVY, True, 18)
-    ws["B3"] = (
-        f"Версия {data['version']} от {data['as_of']}. Трек ВТБ «Финтех без границ», «Академия Финтеха 2026». "
-        "Деньги — млн ₽ без НДС; цены 2027 года, дальше индексация"
-    )
+    ws["B3"] = f"Версия {data['version']} от {data['as_of']}. Деньги — млн ₽ без НДС; цены 2027 года, дальше индексация"
     ws["B3"].font = font(MUTED, size=10)
 
     r = 5
@@ -2361,9 +2361,9 @@ def cover_sheet(wb: Workbook, data: dict, checks: dict, summary: dict[str, int])
     r += 1
     header(ws, r, {"B": "Показатель", "C": data["scenarios"][0], "D": data["scenarios"][1], "E": data["scenarios"][2]})
     for key, label, fmt in [
-        ("fte_round", "Ручная проверка в ВТБ, ставок", INT),
-        ("prevented_round", "Предотвращённый ущерб клиентов ВТБ, млн ₽ в год", INT),
-        ("payback_cash", "Окупаемость для ВТБ (деньги), месяцев", MONTHS),
+        ("fte_round", "Ручная проверка в банке, ставок", INT),
+        ("prevented_round", "Предотвращённый ущерб клиентов банка, млн ₽ в год", INT),
+        ("payback_cash", "Окупаемость для банка (деньги), месяцев", MONTHS),
         ("sam", "SAM: банки уровней 1 и 2, одна операция, млн ₽ в год", MLN),
         ("revenue_2031", "Выручка 2031 года, млн ₽", MLN),
         ("funding", "Потребность в финансировании, млн ₽", MLN),
@@ -2393,7 +2393,7 @@ def cover_sheet(wb: Workbook, data: dict, checks: dict, summary: dict[str, int])
         ("Сводка", "главные результаты трёх сценариев и графики"),
         ("Допущения", "все параметры по сценариям с типом, источником и способом проверки на пилоте"),
         ("План", "договоры с банками и команда по годам"),
-        ("Эффект для банка", "ставки и ущерб как в презентации, деньги для ВТБ, окупаемость, «купить или сделать»"),
+        ("Эффект для банка", "ставки и ущерб как в презентации, деньги для банка, окупаемость, «купить или сделать»"),
         ("Рынок", "TAM, SAM, SOM снизу вверх и сверху вниз"),
         ("Консервативный, Базовый, Оптимистичный", "полный расчёт сценария: выручка, затраты, отчёт, деньги, NPV"),
         ("Чувствительность", "NPV базового сценария при ±20 % по каждому допущению"),
@@ -2595,8 +2595,8 @@ def build(recalculate: bool = True) -> dict | None:
         ws.sheet_properties.tabColor = tabs.get(ws.title, COBALT)
     wb.properties.creator = "Команда «Мандата»"
     wb.properties.title = "Мандат — финансовая модель"
-    wb.properties.subject = "Эффект для ВТБ, рынок, экономика проекта"
-    wb.properties.keywords = "Мандат; МЧД; полномочия; ВТБ; финансовая модель"
+    wb.properties.subject = "Эффект для банка, рынок, экономика проекта"
+    wb.properties.keywords = "Мандат; МЧД; полномочия; финансовая модель"
     wb.properties.language = "ru-RU"
     OUT.mkdir(exist_ok=True)
     wb.save(XLSX)

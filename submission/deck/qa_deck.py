@@ -1,7 +1,7 @@
 """Проверка PDF колоды: наезд текста, текст за краем слайда и за своей рамкой, слово, разорванное между строками,
 и чужие шрифты.
 
-    python submission/deck/qa_deck.py submission/slides/Mandat_VTB.pdf
+    python submission/deck/qa_deck.py submission/slides/Mandat.pdf
 
 Слова сравниваются по рамкам из
 ``pdftotext -bbox-layout`` (poppler), а не строки целиком, поэтому число слева и подпись справа в одной строке

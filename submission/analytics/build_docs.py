@@ -60,7 +60,7 @@ DOCS = [
         "Mandat_02_financial_model_notes",
         "02_Финансовая_модель_пояснения",
         "Финансовая модель",
-        "Эффект для ВТБ, выручка и затраты проекта, деньги, сценарии и чувствительность",
+        "Эффект для банка, выручка и затраты проекта, деньги, сценарии и чувствительность",
         "02",
     ),
     (
@@ -177,7 +177,7 @@ def model() -> dict:
 
 
 def deck_slides() -> int:
-    with zipfile.ZipFile(ROOT / "submission" / "slides" / "Mandat_VTB.pptx") as z:
+    with zipfile.ZipFile(ROOT / "submission" / "slides" / "Mandat.pptx") as z:
         return sum(1 for name in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", name))
 
 
@@ -368,7 +368,7 @@ BUILDERS = {
         title=t,
         digits=1,
         value_suffix=" мес.",
-        desc="Срок окупаемости разовых затрат ВТБ по денежному эффекту, месяцев, по сценариям.",
+        desc="Срок окупаемости разовых затрат банка по денежному эффекту, месяцев, по сценариям.",
     ),
     "costs": lambda c, i, t: _costs(c, i, t),
     "tornado": lambda c, i, t: ch.tornado(
@@ -521,7 +521,7 @@ def _gantt(c: dict, i: str, t: str) -> str:
         ("Онлайн-питч", d(2026, 11, 10), d(2026, 11, 15), "work"),
         ("Спринт 2: строгий профиль", d(2026, 11, 16), d(2026, 11, 29), "work"),
         ("Спринт 3: протокол пилота", d(2026, 12, 3), d(2026, 12, 8), "work"),
-        ("Акселератор ВТБ, NDA, протокол", d(2026, 12, 12), d(2027, 2, 26), "prep"),
+        ("Акселератор банка, NDA, протокол", d(2026, 12, 12), d(2027, 2, 26), "prep"),
         ("Компания, аккредитация ИТ, реестр ПО", d(2027, 1, 11), d(2027, 6, 30), "prep"),
         ("Теневой пилот, 6 недель", d(2027, 3, 1), d(2027, 4, 12), "pilot"),
         ("Решение и договор", d(2027, 4, 13), d(2027, 6, 30), "prep"),
@@ -751,7 +751,7 @@ def cover(doc: tuple, ctx: dict) -> str:
 <div class="subtitle">{html.escape(subtitle)}</div>
 <div class="meta">
 <div><b>Версия {ctx["version"]}</b>{ctx["as_of"]}<br>к этапу «Спринт 2»</div>
-<div><b>Трек ВТБ «Финтех без границ»</b>«Академия Финтеха 2026»,<br>задача «Онбординг и проверка полномочий»</div>
+<div><b>Онбординг и проверка полномочий</b>проверка представителя компании<br>на дату операции</div>
 <div><b>{AUTHOR}</b>Коньков Дмитрий<br>Конькова Елена<br>github.com/KonkovDV/Mandat</div>
 </div>
 </section>"""
@@ -847,7 +847,7 @@ def finish_pdf(path: Path, title: str, subject: str) -> None:
             "/Title": f"Мандат — {title}",
             "/Author": AUTHOR,
             "/Subject": subject,
-            "/Keywords": "Мандат; МЧД; полномочия; ВТБ; Академия Финтеха 2026",
+            "/Keywords": "Мандат; МЧД; полномочия; проверка представителя",
             "/Creator": "Мандат",
             "/Producer": "Мандат",
         }
@@ -1055,8 +1055,8 @@ def make_package(target: Path, rendered: dict[str, Path]) -> None:
         shutil.copyfile(path, folder / f"{names[key]}.pdf")
     shutil.copyfile(OUT / "Mandat_financial_model.xlsx", folder / "02_Финансовая_модель.xlsx")
     slides = ROOT / "submission" / "slides"
-    shutil.copyfile(slides / "Mandat_VTB.pdf", folder / "05_Презентация_Мандат_ВТБ.pdf")
-    shutil.copyfile(slides / "Mandat_VTB.pptx", folder / "05_Презентация_Мандат_ВТБ.pptx")
+    shutil.copyfile(slides / "Mandat.pdf", folder / "05_Презентация_Мандат.pdf")
+    shutil.copyfile(slides / "Mandat.pptx", folder / "05_Презентация_Мандат.pptx")
     shutil.copyfile(OUT / "Mandat_analytics_all.pdf", folder / "Весь_пакет_одним_файлом.pdf")
     # Видео-демо собирает submission/video/build_video.py; в git его нет, поэтому оно добавляется, если собрано.
     video = ROOT / "submission" / "video" / "out" / "Mandat_demo.mp4"

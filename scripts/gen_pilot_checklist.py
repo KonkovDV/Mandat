@@ -95,8 +95,8 @@ def render(data: dict[str, Any], evidence: dict[str, Any]) -> str:
     out = [
         "# Чек-лист перед первым пилотом",
         "",
-        f"Пункты воркшопа «Данные, безопасность и комплаенс: что учесть до первого пилота» (Академия Финтеха, "
-        f"20.11.2026), разложенные на «Мандат». Файл собирает `python scripts/gen_pilot_checklist.py` из "
+        f"Пункты воркшопа «Данные, безопасность и комплаенс: что учесть до первого пилота» (20.11.2026)"
+        f", разложенные на «Мандат». Файл собирает `python scripts/gen_pilot_checklist.py` из "
         f"`src/mandat/data/pilot_checklist.json` и `evidence.json`, руками его не правят. "
         f"Сверено {data['reviewed_at']}.",
         "",

@@ -892,7 +892,7 @@ def _draw_moment(rng: random.Random, spec: Mapping[str, Any]) -> str:
 
 def production_recipes(
     cases: int = 10_000,
-    mix: str = "vtb_prod",
+    mix: str = "bank_prod",
     *,
     seed: int | None = None,
     profiles: Mapping[str, Any] | None = None,
@@ -952,7 +952,7 @@ def production_recipes(
 
 
 def production_corpus(
-    cases: int = 10_000, mix: str = "vtb_prod", *, seed: int | None = None, profiles: Mapping[str, Any] | None = None
+    cases: int = 10_000, mix: str = "bank_prod", *, seed: int | None = None, profiles: Mapping[str, Any] | None = None
 ) -> Iterator[Scenario]:
     """Кейсы потока по профилю: ``make_case`` на каждый рецепт ``production_recipes``."""
     for recipe in production_recipes(cases, mix, seed=seed, profiles=profiles):
@@ -981,11 +981,11 @@ def summarize(recipes: list[dict[str, Any]], profiles: Mapping[str, Any], mix: s
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m mandat.eval.synth --mix vtb_prod --cases 10000 --out var/corpus.jsonl``."""
+    """``python -m mandat.eval.synth --mix bank_prod --cases 10000 --out var/corpus.jsonl``."""
     import argparse
 
     parser = argparse.ArgumentParser(prog="python -m mandat.eval.synth", description="поток кейсов по профилю")
-    parser.add_argument("--mix", default="vtb_prod", help="профиль из load_profiles.json")
+    parser.add_argument("--mix", default="bank_prod", help="профиль из load_profiles.json")
     parser.add_argument("--cases", type=int, default=10_000)
     parser.add_argument("--seed", type=int, help="вместо seed профиля")
     parser.add_argument("--profiles", type=Path, help="свой файл профилей вместо data/load_profiles.json")

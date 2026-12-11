@@ -350,7 +350,7 @@ def tornado(
             [
                 (f"допущение −{step_label}", LIGHT),
                 (f"допущение +{step_label}", COBALT),
-                ("договор с ВТБ на год позже", CONTEXT),
+                ("договор с банком на год позже", CONTEXT),
             ],
             left,
             14,

@@ -16,23 +16,23 @@ export function compute(p) {
   const cash_saving = capacity * p.realization;
   const loss_op = p.loss_q / p.incidents_q;
   const ops_year = p.incidents_q * 4;
-  const prevented = ops_year * p.vtb_share * p.authority_share * loss_op;
+  const prevented = ops_year * p.bank_share * p.authority_share * loss_op;
   const bank_loss = prevented * p.bank_loss_share;
   const effect_cash = cash_saving + bank_loss;
   // Постоянная часть подписки — услуга (сопровождение правил и поддержка): НДС 22 %, банк не принимает его к вычету.
   // Плата за клиентов — лицензия на ПО из реестра российского ПО, без НДС (пп. 26 п. 2 ст. 149 НК РФ).
-  const sub_vtb = p.fixed_t1 * (1 + p.vat) + p.clients * p.price_client;
+  const sub_bank = p.fixed_t1 * (1 + p.vat) + p.clients * p.price_client;
   const impl_vat = p.impl_t1 * (1 + p.vat);
   const integration = p.bank_integration_py * p.bank_it_cost;
   const one_off = impl_vat + integration + p.bank_infra + p.bank_security;
-  const annual_cost = sub_vtb + p.bank_support_py * p.bank_it_cost;
+  const annual_cost = sub_bank + p.bank_support_py * p.bank_it_cost;
   const y1_cash = effect_cash * p.ramp - annual_cost;
   const y2_cash = effect_cash - annual_cost;
   const roi_cash = (y1_cash + 2 * y2_cash - one_off) / (one_off + 3 * annual_cost);
   const payback_cash = y1_cash >= one_off ? (12 * one_off) / y1_cash : y2_cash <= 0 ? Infinity : 12 + (12 * (one_off - y1_cash)) / y2_cash;
   const manual = (p.minutes * cost_fte * 1e6) / (p.hours_fte * 60);
   const mandat = (annual_cost * 1e6) / (events * 1000);
-  return { events, fte, cost_fte, capacity, cash_saving, prevented, bank_loss, effect_cash, sub_vtb, one_off, annual_cost, y1_cash, y2_cash, roi_cash, payback_cash, manual, mandat };
+  return { events, fte, cost_fte, capacity, cash_saving, prevented, bank_loss, effect_cash, sub_bank, one_off, annual_cost, y1_cash, y2_cash, roi_cash, payback_cash, manual, mandat };
 }
 
 // Ползунки — только допущения команды и зарплата; остальное — входы выбранного сценария модели.
@@ -40,7 +40,7 @@ const SLIDERS = [
   { key: "event_share", name: "Клиентов с событием представительства в год", min: 0.05, max: 0.4, step: 0.01, pct: true, hint: "смена подписанта, новая МЧД, передоверие; допущение команды" },
   { key: "minutes", name: "Минут сотрудника на кейс с разбором", min: 10, max: 60, step: 5, unit: "мин", hint: "допущение команды, пилот меряет хронометражем" },
   { key: "salary_ops", name: "Зарплата сотрудника, тыс. ₽ в месяц", min: 60, max: 160, step: 5, unit: "тыс. ₽", hint: "плюс взносы 30,2 % и накладные расходы сценария" },
-  { key: "vtb_share", name: "Доля ВТБ в операциях против юрлиц", min: 0.1, max: 0.35, step: 0.01, pct: true, hint: "допущение команды по доле банка в расчётах бизнеса" },
+  { key: "bank_share", name: "Доля банка в операциях против юрлиц", min: 0.1, max: 0.35, step: 0.01, pct: true, hint: "допущение команды по доле банка в расчётах бизнеса" },
   { key: "authority_share", name: "Случаев, где виновато полномочие", min: 0.05, max: 0.5, step: 0.01, pct: true, hint: "доля операций без согласия, которые начинаются с подложного представителя" },
   { key: "realization", name: "Ручной работы становится экономией", min: 0.2, max: 0.8, step: 0.05, pct: true, hint: "сколько работы снимает «Мандат» и банк переводит в деньги; остальное — ёмкость под рост" },
 ];
@@ -104,7 +104,7 @@ function buildInputs() {
     input.addEventListener("input", () => { params[s.key] = Number(input.value); out.textContent = show(s, params[s.key]); update(); });
     form.append(el("label", { for: id }, el("span", { class: "lbl" }, s.name, out), input, el("small", { text: s.hint })));
   }
-  form.append(el("p", { class: "fine", text: "Клиенты-юрлица (1,8 млн бизнес-клиентов ВТБ × 30,6 % юрлиц по реестру МСП), операции без согласия по данным Банка России, цены и затраты банка берутся из выбранного сценария модели." }));
+  form.append(el("p", { class: "fine", text: "Клиенты-юрлица (1,8 млн бизнес-клиентов банка × 30,6 % юрлиц по реестру МСП), операции без согласия по данным Банка России, цены и затраты банка берутся из выбранного сценария модели." }));
   form.addEventListener("submit", (event) => event.preventDefault());
 }
 
@@ -126,7 +126,7 @@ function headline(r) {
 function summaryText(r) {
   const mine = SLIDERS.some((s) => params[s.key] !== model.inputs[s.key][scenario]);
   return [
-    `«Мандат», расчёт эффекта для ВТБ (${NAMES[scenario].toLowerCase()} сценарий${mine ? ", свои допущения" : ""})`,
+    `«Мандат», расчёт эффекта для банка (${NAMES[scenario].toLowerCase()} сценарий${mine ? ", свои допущения" : ""})`,
     `Окупаемость разовых затрат: ${months(r.payback_cash)}`,
     `Проверка полномочий: вручную ≈${num(Math.round(r.manual / 10) * 10)} ₽, с «Мандатом» ≈${num(Math.round(r.mandat))} ₽`,
     `Ручная проверка сегодня, ставок в год: ${num(Math.round(r.fte))}; предотвращённый ущерб: ${num(r.prevented, 0)} млн ₽ в год`,
@@ -141,7 +141,7 @@ function update() {
   document.getElementById("headline").textContent = headline(r);
   const outs = document.getElementById("outs");
   outs.replaceChildren(
-    el("li", { class: "key" }, el("b", { text: months(r.payback_cash) }), el("span", { text: "окупаются разовые затраты ВТБ" })),
+    el("li", { class: "key" }, el("b", { text: months(r.payback_cash) }), el("span", { text: "окупаются разовые затраты банка" })),
     el("li", {}, el("b", { text: num(Math.round(r.fte)) }), el("span", { text: `${plural(Math.round(r.fte), "ставка", "ставки", "ставок")} в год — ручная проверка сегодня` })),
     el("li", {}, el("b", { text: `${num(r.prevented, 0)} млн ₽` }), el("span", { text: "предотвращённого ущерба клиентов в год" })),
     el("li", {}, el("b", { text: `${num(r.y2_cash, 1)} млн ₽` }), el("span", { text: "чистый денежный эффект банка в год со второго года" })),

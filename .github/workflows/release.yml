@@ -70,7 +70,7 @@ jobs:
           cyclonedx-py environment "$RUNNER_TEMP"/runtime/bin/python --pyproject pyproject.toml --mc-type application --of JSON -o "dist/mandat-$VERSION.cdx.json"
       - name: submission materials
         run: |
-          cp submission/slides/Mandat_VTB.pdf "dist/Mandat_VTB-$VERSION.pdf"
+          cp submission/slides/Mandat.pdf "dist/Mandat-$VERSION.pdf"
           cp submission/analytics/out/Mandat_analytics_all.pdf "dist/Mandat_analytics-$VERSION.pdf"
           cp submission/analytics/out/Mandat_financial_model.xlsx "dist/Mandat_financial_model-$VERSION.xlsx"
       - name: build provenance

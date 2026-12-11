@@ -34,13 +34,13 @@ def _without_id(scenario: synth.Scenario) -> tuple[dict, dict]:
 
 def test_shipped_profiles_are_valid_and_cover_every_kind():
     assert synth.validate_mixes(load_json("load_profiles.json")) == []
-    kinds = [entry["kind"] for entry in PROFILES["vtb_prod"]["mix"]]
+    kinds = [entry["kind"] for entry in PROFILES["bank_prod"]["mix"]]
     assert sorted(kinds) == sorted(synth.KINDS)
     assert set(synth.DEFECTS) <= set(synth.KINDS)
 
 
-def test_vtb_prod_is_mostly_clean_with_a_long_tail():
-    mix = PROFILES["vtb_prod"]["mix"]
+def test_bank_prod_is_mostly_clean_with_a_long_tail():
+    mix = PROFILES["bank_prod"]["mix"]
     clean = sum(e["weight"] for e in mix if e["group"] == "чистый пакет")
     assert clean > 0.75
     assert max(e["weight"] for e in mix if e["group"] != "чистый пакет") <= 0.03
@@ -142,7 +142,7 @@ def test_term_on_the_last_day_holds_and_a_day_later_refutes():
 
 def test_stream_conditions_follow_the_profile():
     recipes = list(synth.production_recipes(3000, profiles=PROFILES))
-    summary = synth.summarize(recipes, PROFILES, "vtb_prod")
+    summary = synth.summarize(recipes, PROFILES, "bank_prod")
     assert summary["cases"] == 3000
     assert summary["groups"]["чистый пакет"] / 3000 > 0.7
     assert set(summary["conditions"]) == set(synth.CONDITIONS)
@@ -155,7 +155,7 @@ def test_stream_conditions_follow_the_profile():
 
 def _broken(change) -> list[str]:
     payload = copy.deepcopy(load_json("load_profiles.json"))
-    change(payload["profiles"]["vtb_prod"])
+    change(payload["profiles"]["bank_prod"])
     return synth.validate_mixes(payload)
 
 

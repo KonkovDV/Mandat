@@ -29,7 +29,7 @@ def unit_economics(values: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "checks_per_year": round(checks),
                 "manual_check_rub": round(manual),
                 "mandat_cost_per_check_rub": round(mandat),
-                "subscription_per_check_rub": round(bank["sub_vtb"][i] * 1e6 / checks),
+                "subscription_per_check_rub": round(bank["sub_bank"][i] * 1e6 / checks),
                 "prevented_loss_per_check_rub": round(bank["prevented"][i] * 1e6 / checks),
                 "cash_effect_per_check_rub": round(bank["effect_cash"][i] * 1e6 / checks),
                 "manual_to_mandat": round(manual / mandat, 1),

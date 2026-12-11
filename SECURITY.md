@@ -48,7 +48,7 @@
 gh release download v0.4.0 --repo KonkovDV/Mandat -D release
 gh attestation verify release/mandat-0.4.0-py3-none-any.whl --repo KonkovDV/Mandat --signer-workflow KonkovDV/Mandat/.github/workflows/release.yml
 gh attestation verify oci://ghcr.io/konkovdv/mandat:0.4.0 --repo KonkovDV/Mandat
-python -m sigstore verify github release/Mandat_VTB-0.4.0.pdf --repository KonkovDV/Mandat --name release --trigger workflow_dispatch
+python -m sigstore verify github release/mandat-0.4.0-py3-none-any.whl --repository KonkovDV/Mandat --name release --trigger workflow_dispatch
 ```
 
 Проверено 22.11.2026 на файлах релиза 0.4.0: колесо и презентация проходят `sigstore verify` с привязкой к репозиторию, процессу `release` и ветке `main`, а презентация с одним добавленным байтом не проходит. В `mandat-0.4.0.intoto.jsonl` — конверт DSSE с выпиской SLSA provenance v1 на все шесть файлов.

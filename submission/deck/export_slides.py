@@ -1,6 +1,6 @@
 """Слайды для сайта и текст выступления из собранной колоды: картинки, заголовки и заметки докладчика.
 
-    python submission/deck/export_slides.py submission/slides/Mandat_VTB.pptx submission/slides/Mandat_VTB.pdf
+    python submission/deck/export_slides.py submission/slides/Mandat.pptx submission/slides/Mandat.pdf
 
 Картинки — страницы PDF (pdftoppm из poppler) в WebP 1600×900 и миниатюры 400 px в ``site/slides``
 (convert из ImageMagick).
@@ -176,7 +176,7 @@ def speaker_notes(data: dict) -> list[str]:
     head = [
         "# Текст выступления",
         "",
-        f"Заметки докладчика из `submission/slides/Mandat_VTB.pptx`, слайды 1–{data['pitch']}. Файл пишет "
+        f"Заметки докладчика из `submission/slides/Mandat.pptx`, слайды 1–{data['pitch']}. Файл пишет "
         "`submission/deck/export_slides.py` после сборки колоды: правьте заметки в `build_deck.js`, а не здесь.",
         "",
         f"**Хронометраж.** {total_words} {_plural(total_words, 'слово', 'слова', 'слов')}, речь заканчивается "

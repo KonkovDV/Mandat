@@ -34,7 +34,7 @@ from mandat.services.verify import verify_case
 ROOT = Path(__file__).resolve().parents[1]
 # Поток пакетов по профилю банка (eval/synth.py, docs/CAPACITY.md) на каждой сборке: seed закреплён,
 # поэтому сборки сравнимы между собой; прогон идёт на всех ядрах и занимает секунды.
-STREAM_MIX, STREAM_CASES, STREAM_SEED = "vtb_prod", 10_000, 2027
+STREAM_MIX, STREAM_CASES, STREAM_SEED = "bank_prod", 10_000, 2027
 
 
 try:

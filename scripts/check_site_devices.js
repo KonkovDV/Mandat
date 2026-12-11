@@ -272,7 +272,7 @@ async function checkLayout(page, url, problems, label, { report = false } = {}) 
 function reference(p) {
   const fte = (p.clients * 1e6 * p.event_share * p.minutes) / 60 / p.hours_fte;
   const costFte = (p.salary_ops * 1000 * 12 * (1 + p.bank_contrib) * (1 + p.overhead)) / 1e6;
-  const prevented = p.incidents_q * 4 * p.vtb_share * p.authority_share * (p.loss_q / p.incidents_q);
+  const prevented = p.incidents_q * 4 * p.bank_share * p.authority_share * (p.loss_q / p.incidents_q);
   const effect = fte * costFte * p.realization + prevented * p.bank_loss_share;
   const oneOff = p.impl_t1 * (1 + p.vat) + p.bank_integration_py * p.bank_it_cost + p.bank_infra + p.bank_security;
   const annual = p.fixed_t1 * (1 + p.vat) + p.clients * p.price_client + p.bank_support_py * p.bank_it_cost;
@@ -340,9 +340,9 @@ async function scenarios(context, base, problems) {
     const pick = (min, max, step) => Math.round((min + random() * (max - min)) / step) * step;
     Object.assign(p, {
       event_share: +pick(0.05, 0.4, 0.01).toFixed(2), minutes: pick(10, 60, 5), salary_ops: pick(60, 160, 5),
-      vtb_share: +pick(0.1, 0.35, 0.01).toFixed(2), authority_share: +pick(0.05, 0.5, 0.01).toFixed(2), realization: +pick(0.2, 0.8, 0.05).toFixed(2),
+      bank_share: +pick(0.1, 0.35, 0.01).toFixed(2), authority_share: +pick(0.05, 0.5, 0.01).toFixed(2), realization: +pick(0.2, 0.8, 0.05).toFixed(2),
     });
-    const hash = `s=${s}&` + ["event_share", "minutes", "salary_ops", "vtb_share", "authority_share", "realization"].map((k) => `${k}=${p[k]}`).join("&");
+    const hash = `s=${s}&` + ["event_share", "minutes", "salary_ops", "bank_share", "authority_share", "realization"].map((k) => `${k}=${p[k]}`).join("&");
     // Смена одного якоря страницу не перезагружает: калькулятор читает адрес при загрузке.
     await page.goto("about:blank");
     await page.goto(base + "economics.html#" + hash, { waitUntil: "load" });
@@ -354,7 +354,7 @@ async function scenarios(context, base, problems) {
       break;
     }
   }
-  for (const bad of ["s=9&event_share=NaN", "minutes=<script>alert(1)</script>", "salary_ops=-5e9&realization=Infinity", "s=1.5&vtb_share=1e400"]) {
+  for (const bad of ["s=9&event_share=NaN", "minutes=<script>alert(1)</script>", "salary_ops=-5e9&realization=Infinity", "s=1.5&bank_share=1e400"]) {
     await page.goto(base + "economics.html#" + encodeURIComponent(bad).replace(/%3D/g, "=").replace(/%26/g, "&"));
     await page.reload();
     const text = await page.locator("#calc").innerText();

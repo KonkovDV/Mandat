@@ -34,7 +34,7 @@ MODEL_VALUES = Path(__file__).resolve().parents[1] / "submission" / "analytics" 
 
 
 def clients(p: dict[str, object]) -> float:
-    """Клиенты в расчёте — юрлица: все бизнес-клиенты ВТБ (M-09) × доля юрлиц по реестру МСП (M-20).
+    """Клиенты в расчёте — юрлица: все бизнес-клиенты банка (M-09) × доля юрлиц по реестру МСП (M-20).
 
     У ИП нет ЕГРЮЛ и устава, а МЧД от ИП «Мандат» не разбирает, поэтому ИП в базу эффекта не входят.
     """
@@ -49,7 +49,7 @@ def scenarios(path: Path = SCENARIOS) -> list[dict[str, object]]:
     out = []
     for i, name in enumerate(p["names"]):
         fte = base * p["eventShare"][i] * p["minutesSaved"][i] / 60 / p["hoursPerFte"]
-        incidents = p["incidentsPerQuarter"] * 4 * p["vtbShare"][i] * p["authorityShare"][i]
+        incidents = p["incidentsPerQuarter"] * 4 * p["bankShare"][i] * p["authorityShare"][i]
         out.append(
             {
                 "scenario": name,
@@ -63,7 +63,7 @@ def scenarios(path: Path = SCENARIOS) -> list[dict[str, object]]:
                     "event_share": p["eventShare"][i],
                     "minutes_saved": p["minutesSaved"][i],
                     "hours_per_fte": p["hoursPerFte"],
-                    "vtb_share": p["vtbShare"][i],
+                    "bank_share": p["bankShare"][i],
                     "authority_share": p["authorityShare"][i],
                 },
             }

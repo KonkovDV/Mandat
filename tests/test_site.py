@@ -338,7 +338,7 @@ def test_criteria_page_is_the_submission_plan(site):
 def test_pitch_page_shows_every_slide_of_the_deck(site):
     import zipfile
 
-    deck = ROOT / "submission" / "slides" / "Mandat_VTB.pptx"
+    deck = ROOT / "submission" / "slides" / "Mandat.pptx"
     with zipfile.ZipFile(deck) as z:
         count = len([n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)])
     data = _data(site, "pitch")

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-DECK = ROOT / "submission" / "slides" / "Mandat_VTB.pdf"
+DECK = ROOT / "submission" / "slides" / "Mandat.pdf"
 ANALYTICS = sorted((ROOT / "submission" / "analytics" / "out").glob("Mandat_*.pdf"))
 
 

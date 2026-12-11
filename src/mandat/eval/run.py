@@ -109,7 +109,7 @@ def _reproduce(recipe: dict[str, Any]) -> str:
 
 def run_production(
     cases: int = 10_000,
-    mix: str = "vtb_prod",
+    mix: str = "bank_prod",
     *,
     seed: int | None = None,
     profile: str = "demo",
@@ -185,11 +185,11 @@ def run_production(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m mandat.eval.run --mix vtb_prod --cases 10000``: код 1, если есть ложные «подтверждено»."""
+    """``python -m mandat.eval.run --mix bank_prod --cases 10000``: код 1, если есть ложные «подтверждено»."""
     import argparse
 
     parser = argparse.ArgumentParser(prog="python -m mandat.eval.run", description="прогон потока по профилю")
-    parser.add_argument("--mix", default="vtb_prod")
+    parser.add_argument("--mix", default="bank_prod")
     parser.add_argument("--cases", type=int, default=10_000)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--profile", default="demo", choices=["demo", "strict"])

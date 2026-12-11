@@ -64,8 +64,8 @@ STATIC = (
     "og.jpg",
 )
 MATERIALS = {
-    "Mandat_VTB.pdf": ROOT / "submission" / "slides" / "Mandat_VTB.pdf",
-    "Mandat_VTB.pptx": ROOT / "submission" / "slides" / "Mandat_VTB.pptx",
+    "Mandat.pdf": ROOT / "submission" / "slides" / "Mandat.pdf",
+    "Mandat.pptx": ROOT / "submission" / "slides" / "Mandat.pptx",
     "Mandat_analytics_all.pdf": ROOT / "submission" / "analytics" / "out" / "Mandat_analytics_all.pdf",
     "Mandat_financial_model.xlsx": ROOT / "submission" / "analytics" / "out" / "Mandat_financial_model.xlsx",
     "Mandat_demo.mp4": ROOT / "submission" / "video" / "out" / "Mandat_demo.mp4",
@@ -491,7 +491,7 @@ ECON_INPUTS = (
     "hours_fte",
     "incidents_q",
     "loss_q",
-    "vtb_share",
+    "bank_share",
     "authority_share",
     "salary_ops",
     "bank_contrib",
@@ -519,7 +519,7 @@ ECON_OUTPUTS = (
     "prevented",
     "bank_loss",
     "effect_cash",
-    "sub_vtb",
+    "sub_bank",
     "one_off",
     "annual_cost",
     "y1_cash",
@@ -1156,7 +1156,7 @@ def _site_map(prefix: str = "") -> str:
         f'<li><a href="{_step_url(r["steps"][0][0], r["id"], prefix)}">{_esc(r["title"])}</a></li>' for r in ROUTES
     )
     materials = (
-        f'<li><a href="{prefix}materials/Mandat_VTB.pdf">Презентация, PDF</a></li>'
+        f'<li><a href="{prefix}materials/Mandat.pdf">Презентация, PDF</a></li>'
         f'<li><a href="{prefix}materials/Mandat_demo.mp4">Видео-демо</a></li>'
         f'<li><a href="{prefix}materials/Mandat_analytics_all.pdf">Пакет аналитики</a></li>'
         f'<li><a href="{prefix}materials/Mandat_financial_model.xlsx">Финансовая модель</a></li>'
@@ -1221,7 +1221,7 @@ def _routes_data() -> dict[str, Any]:
 
 
 def _stages(today: date) -> str:
-    """Этапы соревнования и где команда на дату сборки (submission/README.md, fintechacademy.ru/task-1)."""
+    """Этапы соревнования и где команда на дату сборки (по submission/README.md)."""
     stages = (
         ("Спринт 1", "до 01.11.2026", date(2026, 11, 1), "сдан"),
         ("Онлайн-питч", "10–15.11.2026", date(2026, 11, 15), "полуфинал"),

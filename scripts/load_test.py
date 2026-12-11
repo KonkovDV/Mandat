@@ -2,7 +2,7 @@
 
 Два потока запросов, как в банке:
 
-* проверка кейса — ``POST /v1/cases`` с пакетами потока ``vtb_prod`` (``mandat.eval.synth``), роль ``operator``;
+* проверка кейса — ``POST /v1/cases`` с пакетами потока ``bank_prod`` (``mandat.eval.synth``), роль ``operator``;
 * допуск операции ДБО — ``POST /v1/operations/authorize``, его ДБО зовёт перед каждым платежом юрлица, роль
   ``dbo`` со своим получателем (audience). Удостоверения на допуск выпускает сам стенд ключом издателя стенда.
 
@@ -594,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--workers-list", default="1,2,4", help="воркеры для --matrix")
     p.add_argument("--store", default="sqlite", help="sqlite, redis, memory или redis://…")
     p.add_argument("--stores", default="sqlite,redis", help="хранилища для --matrix")
-    p.add_argument("--mix", default="vtb_prod")
+    p.add_argument("--mix", default="bank_prod")
     p.add_argument("--corpus-cases", type=int, default=3000, help="пакетов потока, по кругу")
     p.add_argument("--credentials", type=int, default=10_000, help="удостоверений в пуле допуска")
     p.add_argument("--base-url", help="готовый сервер вместо своего (только --scenario cases)")
