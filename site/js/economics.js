@@ -104,7 +104,7 @@ function buildInputs() {
     input.addEventListener("input", () => { params[s.key] = Number(input.value); out.textContent = show(s, params[s.key]); update(); });
     form.append(el("label", { for: id }, el("span", { class: "lbl" }, s.name, out), input, el("small", { text: s.hint })));
   }
-  form.append(el("p", { class: "fine", text: "Клиенты-юрлица (1,8 млн бизнес-клиентов банка × 30,6 % юрлиц по реестру МСП), операции без согласия по данным Банка России, цены и затраты банка берутся из выбранного сценария модели." }));
+  form.append(el("p", { class: "fine", text: "Клиенты-юрлица (1,8 млн бизнес-клиентов крупного банка × 30,6 % юрлиц по реестру МСП), операции без согласия по данным Банка России, цены и затраты банка берутся из выбранного сценария модели." }));
   form.addEventListener("submit", (event) => event.preventDefault());
 }
 

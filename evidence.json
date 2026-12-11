@@ -2,7 +2,7 @@
   "generated_at": "2026-11-29T12:48:49+00:00",
   "engine": "mandat/0.5.0",
   "source": {
-    "base_commit": "743764645cde24ab18c3ef465a66676e016f59b5",
+    "base_commit": "a46376523a4154538a12f43e5d6acd7ed67a9c23",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "a5c2fe9fd50b770c45cdf98f26e9853d75864d393241745353a2359ec2514c90",
+    "sha256": "515009772e21796cdf6e4d4bb4d99cf26c76c76a7ed60f0ddc5238b4a9792411",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
