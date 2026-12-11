@@ -1,7 +1,7 @@
 {
  "pitch": 24,
- "pptx_sha256": "a6a271717cc2599e5f875ba35ffd4f5d8412a365aa31ff600618380a6afec5ea",
- "pdf_sha256": "b795d78febad2815c2ecd9b7a30ab4d885badb14c24d9949196651396fa6d1c2",
+ "pptx_sha256": "d94fcc15208912b92d935000bd8b94137102daed25b52c583691e0e8a4610ef9",
+ "pdf_sha256": "dcdf4b0c2ac5e87506063f02f911ac2ba7aa567e5a76ab231b9c1e150cdb7205",
  "slides": [
   {
    "n": 1,
@@ -597,7 +597,7 @@
    "thumb": "slide-43-400.webp",
    "width": 1600,
    "height": 900,
-   "title": "От продукта до решения о пилоте: у каждого этапа срок и результат",
+   "title": "От MVP до эксплуатации: пять этапов, у каждого срок и результат",
    "kicker": "",
    "source": "",
    "time": "",

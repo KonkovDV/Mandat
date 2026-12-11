@@ -6,7 +6,7 @@
 
 1. Открыть [страницу проекта](https://konkovdv.github.io/Mandat/): захват компании по шагам и проверка удостоверения работают прямо в браузере, без сервера.
 2. Повторить сборку чисел: `make install`, затем `mandat demo`, `mandat showcase` и `python scripts/build_evidence.py --verify-source` — последняя команда подтверждает, что `evidence.json` собран из этих исходников.
-3. Посмотреть зелёный CI на [последнем коммите](https://github.com/KonkovDV/Mandat/actions) и подписанный [релиз 0.4.0](https://github.com/KonkovDV/Mandat/releases/tag/v0.4.0).
+3. Посмотреть зелёный CI на [последнем коммите](https://github.com/KonkovDV/Mandat/actions) и подписанный [релиз 0.5.1](https://github.com/KonkovDV/Mandat/releases/tag/v0.5.1).
 
 ## Критерии одним взглядом
 

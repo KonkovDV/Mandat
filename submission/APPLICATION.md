@@ -26,7 +26,7 @@
 >
 > 3. Ценность. Базовый сценарий: «Мандат» обходится банку около 149 ₽ на проверку с НДС, ручная — около 540 ₽ (23 ставки); долю снятой работы измерит пилот. Эффект — 45 млн ₽ в год, из них 22 млн — доля банка в предотвращённом ущербе 140 млн ₽ по сценарию; окупаемость за 15 месяцев. Модель на формулах: NPV, IRR, чувствительность.
 >
-> 4. Зрелость. <!--ev:tests.passed-->3215<!--/ev--> автотестов на Linux и Windows, покрытие <!--ev:tests.coverage_percent|ru1-->96,0<!--/ev--> %, <!--ev:synthetic_corpus.false_confirmed-->0<!--/ev--> ложных «подтверждено» из <!--ev:synthetic_corpus.negative_cases-->288<!--/ev--> на двух выборках, граница 95 % — <!--ev:synthetic_corpus.false_confirmed_rate_upper95|ru1%-->1,3<!--/ev--> % по кейсам и <!--ev:synthetic_corpus.false_confirmed_rate_upper95_by_defect_type|ru1%-->7,4<!--/ev--> % по видам; подписанный релиз 0.5.0.
+> 4. Зрелость. <!--ev:tests.passed-->3215<!--/ev--> автотестов на Linux и Windows, покрытие <!--ev:tests.coverage_percent|ru1-->96,0<!--/ev--> %, <!--ev:synthetic_corpus.false_confirmed-->0<!--/ev--> ложных «подтверждено» из <!--ev:synthetic_corpus.negative_cases-->288<!--/ev--> на двух выборках, граница 95 % — <!--ev:synthetic_corpus.false_confirmed_rate_upper95|ru1%-->1,3<!--/ev--> % по кейсам и <!--ev:synthetic_corpus.false_confirmed_rate_upper95_by_defect_type|ru1%-->7,4<!--/ev--> % по видам; подписанный релиз 0.5.1.
 >
 > 5. Проблема и рынок. По Банку России, за 9 месяцев 2026 года у юрлиц 2529 операций без согласия на 2,1 млрд ₽. Пять интервью с банками под NDA подтвердили проблему и интерес к пилоту; TAM, SAM и SOM — двумя способами.
 >
@@ -40,7 +40,7 @@
 |---|---|
 | Презентация | https://github.com/KonkovDV/Mandat/blob/main/submission/slides/Mandat.pdf — PDF со встроенными шрифтами. Копия: https://konkovdv.github.io/Mandat/materials/Mandat.pdf |
 | Демо и видео-демо | https://konkovdv.github.io/Mandat — страница проекта: на первом экране кнопка «Живой стенд» (консоль сотрудника без входа, данные вымышлены: https://d5di7nuiv0617vdr2q6i.l3hh3szr.apigw.yandexcloud.net/console/), захват по шагам и проверка удостоверения работают прямо в браузере; видео-демо — https://konkovdv.github.io/Mandat/materials/Mandat_demo.mp4 |
-| Исходный код | https://github.com/KonkovDV/Mandat — подписанный релиз 0.5.0: https://github.com/KonkovDV/Mandat/releases/tag/v0.5.0 |
+| Исходный код | https://github.com/KonkovDV/Mandat — подписанный релиз 0.5.1: https://github.com/KonkovDV/Mandat/releases/tag/v0.5.1 |
 | Пакет аналитики | https://github.com/KonkovDV/Mandat/tree/main/submission/analytics/out — описание проекта, финансовая модель (XLSX и пояснения), оценка рынка, план внедрения и развития, всё одним PDF |
 
 ## Если нужен облачный диск
