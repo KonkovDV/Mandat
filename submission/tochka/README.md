@@ -6,7 +6,7 @@
 
 | Что | Где |
 |---|---|
-| Страница с просмотром слайдов и текстом выступления | https://konkovdv.github.io/Mandat/tochka.html — после слияния в `main` |
+| Страница с просмотром слайдов и текстом выступления | https://konkovdv.github.io/Mandat/Tochka — короткий адрес для формы, он переадресует на https://konkovdv.github.io/Mandat/tochka.html |
 | PDF | https://konkovdv.github.io/Mandat/materials/Mandat_Tochka.pdf, в репозитории — [`submission/slides/Mandat_Tochka.pdf`](../slides/Mandat_Tochka.pdf) |
 | PowerPoint | https://konkovdv.github.io/Mandat/materials/Mandat_Tochka.pptx, в репозитории — [`submission/slides/Mandat_Tochka.pptx`](../slides/Mandat_Tochka.pptx) |
 | Текст выступления на шесть минут | [SPEAKER_NOTES.md](SPEAKER_NOTES.md) |
@@ -29,7 +29,7 @@ https://konkovdv.github.io/Mandat/
 
 ### Ссылка на инвестиционную презентацию
 
-https://konkovdv.github.io/Mandat/tochka.html
+https://konkovdv.github.io/Mandat/Tochka
 
 Запасная ссылка на PDF: https://konkovdv.github.io/Mandat/materials/Mandat_Tochka.pdf
 
@@ -85,7 +85,7 @@ https://konkovdv.github.io/Mandat/tochka.html
 
 ## Перед отправкой
 
-1. Слить ветку с презентацией в `main`: GitHub Pages публикует сайт из `main`. Открыть https://konkovdv.github.io/Mandat/tochka.html в окне инкогнито, пролистать слайды, скачать PDF и PPTX.
+1. Слить ветку с презентацией в `main`: GitHub Pages публикует сайт из `main`. Открыть https://konkovdv.github.io/Mandat/Tochka в окне инкогнито, пролистать слайды, скачать PDF и PPTX.
 2. Подтвердить запрос: 59,4 млн ₽ двумя траншами (36,6 и 22,8 млн ₽), пилот и готовность обсуждать вхождение в периметр Точки.
 3. Подтвердить слайд Summary: внешних инвестиций нет.
 4. Заполнить название компании, ИНН, телефон и контакты в Телеграме или WhatsApp.
