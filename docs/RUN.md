@@ -32,7 +32,7 @@ python -m pytest
 Готовый образ из релиза, с подписью и аттестацией происхождения ([как проверить](../SECURITY.md#проверить-пакет)):
 
 ```bash
-docker pull ghcr.io/konkovdv/mandat:0.4.0
+docker pull ghcr.io/konkovdv/mandat:0.5.2
 ```
 
 ## Демо-стенд

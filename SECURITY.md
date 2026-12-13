@@ -42,27 +42,27 @@
 
 ## Проверить пакет
 
-Релиз выпускает рабочий процесс `release.yml` по номеру версии из `pyproject.toml`. В релизе колесо, sdist, SBOM CycloneDX, презентация и пакет аналитики; у каждого файла рядом подпись Sigstore (`*.sigstore.json`), происхождение сборки SLSA лежит в `mandat-<версия>.intoto.jsonl` и в аттестациях GitHub. Образ `ghcr.io/konkovdv/mandat:<версия>` несёт свою аттестацию.
+Релиз выпускает рабочий процесс `release.yml` по номеру версии из `pyproject.toml`. В релизе колесо, sdist, SBOM CycloneDX, презентации и пакет аналитики (колода для Точки — со следующего релиза); у каждого файла рядом подпись Sigstore (`*.sigstore.json`), происхождение сборки SLSA лежит в `mandat-<версия>.intoto.jsonl` и в аттестациях GitHub. Образ `ghcr.io/konkovdv/mandat:<версия>` несёт свою аттестацию.
 
 ```bash
-gh release download v0.4.0 --repo KonkovDV/Mandat -D release
-gh attestation verify release/mandat-0.4.0-py3-none-any.whl --repo KonkovDV/Mandat --signer-workflow KonkovDV/Mandat/.github/workflows/release.yml
-gh attestation verify oci://ghcr.io/konkovdv/mandat:0.4.0 --repo KonkovDV/Mandat
-python -m sigstore verify github release/mandat-0.4.0-py3-none-any.whl --repository KonkovDV/Mandat --name release --trigger workflow_dispatch
+gh release download v0.5.2 --repo KonkovDV/Mandat -D release
+gh attestation verify release/mandat-0.5.2-py3-none-any.whl --repo KonkovDV/Mandat --signer-workflow KonkovDV/Mandat/.github/workflows/release.yml
+gh attestation verify oci://ghcr.io/konkovdv/mandat:0.5.2 --repo KonkovDV/Mandat
+python -m sigstore verify github release/mandat-0.5.2-py3-none-any.whl --repository KonkovDV/Mandat --name release --trigger workflow_dispatch
 ```
 
-Проверено 22.11.2026 на файлах релиза 0.4.0: колесо и презентация проходят `sigstore verify` с привязкой к репозиторию, процессу `release` и ветке `main`, а презентация с одним добавленным байтом не проходит. В `mandat-0.4.0.intoto.jsonl` — конверт DSSE с выпиской SLSA provenance v1 на все шесть файлов.
+Проверено 13.12.2026 на файлах релиза 0.5.2: все шесть подписей проходят `sigstore verify github` и `cosign verify-blob` с привязкой к репозиторию, процессу `release.yml` и ветке `main`; происхождение SLSA v1 для колеса, sdist и SBOM и аттестация образа `ghcr.io/konkovdv/mandat:0.5.2` проходят `gh attestation verify`. Подпись Sigstore подтверждает, что файл собрал и выложил рабочий процесс этого репозитория и после этого его не меняли; это не электронная подпись по 63-ФЗ и не ГОСТ.
 
 Кроме релизов, артефакт `dist` собирается при каждом push в `main` и хранится 30 дней. Локальная сборка из исходников подписи не получает ([как собрать](CONTRIBUTING.md#сборка-пакета)).
 
-В артефакте три файла: колесо `mandat-<версия>-py3-none-any.whl`, sdist `mandat-<версия>.tar.gz` и `mandat.cdx.json` (SBOM CycloneDX). Версия — из `pyproject.toml`, сейчас 0.4.0. Происхождение SLSA (предикат `https://slsa.dev/provenance/v1`) покрывает колесо и sdist. Аттестация SBOM (предикат `https://cyclonedx.org/bom`) покрывает колесо.
+В артефакте три файла: колесо `mandat-<версия>-py3-none-any.whl`, sdist `mandat-<версия>.tar.gz` и `mandat.cdx.json` (SBOM CycloneDX). Версия — из `pyproject.toml`, сейчас 0.5.2. Происхождение SLSA (предикат `https://slsa.dev/provenance/v1`) покрывает колесо и sdist. Аттестация SBOM (предикат `https://cyclonedx.org/bom`) покрывает колесо.
 
 Ожидаемая подпись сборки — рабочий процесс `https://github.com/KonkovDV/Mandat/.github/workflows/ci.yml` на `refs/heads/main`.
 
 ```bash
 gh run download <id> -n dist -D dist
-gh attestation verify dist/mandat-0.4.0-py3-none-any.whl --repo KonkovDV/Mandat --signer-workflow KonkovDV/Mandat/.github/workflows/ci.yml --source-ref refs/heads/main
-gh attestation verify dist/mandat-0.4.0-py3-none-any.whl --repo KonkovDV/Mandat --predicate-type https://cyclonedx.org/bom
+gh attestation verify dist/mandat-0.5.2-py3-none-any.whl --repo KonkovDV/Mandat --signer-workflow KonkovDV/Mandat/.github/workflows/ci.yml --source-ref refs/heads/main
+gh attestation verify dist/mandat-0.5.2-py3-none-any.whl --repo KonkovDV/Mandat --predicate-type https://cyclonedx.org/bom
 ```
 
 Команды проверены 27.10.2026 на колесе из артефакта `main`: обе завершились с кодом 0. Чужой `--source-ref` и файл с изменённым байтом дают код 1: у изменённого файла аттестации нет. Та же проверка происхождения применяется к sdist: в аттестации он указан рядом с колесом.
