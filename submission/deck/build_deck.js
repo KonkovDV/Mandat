@@ -527,6 +527,21 @@ const TERMINAL = {
   });
 
   // =====================================================================
+  // КОЛОДА ДЛЯ ПРОГРАММЫ ТОЧКИ: те же макеты, помощники и числа, свой набор слайдов (tochka_slides.js)
+  // =====================================================================
+  if (process.env.DECK_PROFILE === "tochka") {
+    const made = await require("./tochka_slides")({
+      pres, G, ANNA, POSE, ROOT, ASSETS, C, HEX, TINT, ST, FONT, DISPLAY, SERIF, L, W, R, TOP, BOTTOM, GAP,
+      T, card, tile, dot, pill, pillW, pillTextW, arrow, vline, bullets, band, link, slide, table, chartBase, pages, typo, typoRuns,
+      roundedPhoto, squarePhoto, N, RULES, TESTS, DEMOS, COVER, READY, FUZZ_TXT, CBR, AVG_Q3, MODEL, BANK, SENS, PAYBACK, UNIT,
+      SHOW, SCRUB, EFFECT_RAW, plural, comma, pct, ruNum,
+    });
+    await pres.writeFile({ fileName: OUT });
+    console.log(`готово: ${OUT} — слайдов: ${made.total}, из них питч: ${made.pitch}`);
+    return;
+  }
+
+  // =====================================================================
   // ПИТЧ
   // =====================================================================
   pres.addSection({ title: "Питч" });
