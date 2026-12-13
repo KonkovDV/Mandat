@@ -1,17 +1,21 @@
 """Слайды для сайта и текст выступления из собранной колоды: картинки, заголовки и заметки докладчика.
 
     python submission/deck/export_slides.py submission/slides/Mandat.pptx submission/slides/Mandat.pdf
+    python submission/deck/export_slides.py --out site/slides/tochka --notes submission/tochka/SPEAKER_NOTES.md \
+        --source submission/deck/tochka_slides.js \
+        submission/slides/Mandat_Tochka.pptx submission/slides/Mandat_Tochka.pdf
 
 Картинки — страницы PDF (pdftoppm из poppler) в WebP 1600×900 и миниатюры 400 px в ``site/slides``
-(convert из ImageMagick).
+(convert из ImageMagick); ``--out`` — другая папка, например для колоды программы Точки.
 Заголовок, надзаголовок, строка источника и заметки берутся из XML самой колоды,
 поэтому текст на сайте не расходится со слайдами.
-Там же пишется ``submission/deck/SPEAKER_NOTES.md``: текст выступления по слайдам с хронометражем,
-числом слов и темпом. Темп выше 2,8 слова в секунду — ошибка: так быстро не говорят.
+Там же пишется ``submission/deck/SPEAKER_NOTES.md`` (или файл из ``--notes``): текст выступления по слайдам
+с хронометражем, числом слов и темпом. Темп выше 2,8 слова в секунду — ошибка: так быстро не говорят.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import html
 import json
@@ -83,7 +87,7 @@ def _seconds(m: str, s: str) -> int:
     return int(m) * 60 + int(s)
 
 
-def export(pptx: Path, pdf: Path) -> dict:
+def export(pptx: Path, pdf: Path, out: Path = OUT) -> dict:
     z = zipfile.ZipFile(pptx)
     names = sorted(
         (n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)),
@@ -91,8 +95,8 @@ def export(pptx: Path, pdf: Path) -> dict:
     )
     sections = _sections(z)
     pitch = next((count for name, count in sections if name == "Питч"), len(names))
-    OUT.mkdir(parents=True, exist_ok=True)
-    for old in OUT.glob("slide-*.webp"):
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("slide-*.webp"):
         old.unlink()
     slides = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -107,14 +111,14 @@ def export(pptx: Path, pdf: Path) -> dict:
             # Ширина и высота — из заголовка PNG (IHDR), сжатие в WebP — ImageMagick, без сторонних пакетов Python.
             width, height = struct.unpack(">II", page.read_bytes()[16:24])
             subprocess.run(
-                ["convert", str(page), "-strip", "-quality", "82", "-define", "webp:method=6", str(OUT / image)],
+                ["convert", str(page), "-strip", "-quality", "82", "-define", "webp:method=6", str(out / image)],
                 check=True,
             )
             # Миниатюра для ленты слайдов и списка: 400 px вместо 1600 — лента из 43 слайдов весит в десятки раз меньше.
             thumb = f"slide-{i:02d}-400.webp"
             subprocess.run(
                 ["convert", str(page), "-strip", "-resize", f"{THUMB}x", "-quality", "80"]
-                + ["-define", "webp:method=6", str(OUT / thumb)],
+                + ["-define", "webp:method=6", str(out / thumb)],
                 check=True,
             )
             ph = _placeholders(z.read(name).decode("utf-8"))
@@ -143,11 +147,11 @@ def export(pptx: Path, pdf: Path) -> dict:
         "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
         "slides": slides,
     }
-    (OUT / "slides.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (out / "slides.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return data
 
 
-def speaker_notes(data: dict) -> list[str]:
+def speaker_notes(data: dict, pptx: Path, notes_md: Path = NOTES_MD, source: str = "build_deck.js") -> list[str]:
     """SPEAKER_NOTES.md и замечания: блоки идут подряд от 0:00, темп не выше предела."""
     problems: list[str] = []
     rows, total_words, last_end = [], 0, 0
@@ -176,8 +180,8 @@ def speaker_notes(data: dict) -> list[str]:
     head = [
         "# Текст выступления",
         "",
-        f"Заметки докладчика из `submission/slides/Mandat.pptx`, слайды 1–{data['pitch']}. Файл пишет "
-        "`submission/deck/export_slides.py` после сборки колоды: правьте заметки в `build_deck.js`, а не здесь.",
+        f"Заметки докладчика из `{_rel(pptx)}`, слайды 1–{data['pitch']}. Файл пишет "
+        f"`submission/deck/export_slides.py` после сборки колоды: правьте заметки в `{source}`, а не здесь.",
         "",
         f"**Хронометраж.** {total_words} {_plural(total_words, 'слово', 'слова', 'слов')}, речь заканчивается "
         f"на {minutes}. Темп каждого блока — не выше "
@@ -186,17 +190,33 @@ def speaker_notes(data: dict) -> list[str]:
         "| № | Слайд | Время | Слов | Что сказать |",
         "|---|---|---|---|---|",
     ]
-    NOTES_MD.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
+    notes_md.parent.mkdir(parents=True, exist_ok=True)
+    notes_md.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
     return problems
 
 
+def _rel(path: Path) -> str:
+    """Путь от корня репозитория, как его пишут в документах; файл вне репозитория — как есть."""
+    full = path.resolve()
+    return full.relative_to(ROOT).as_posix() if full.is_relative_to(ROOT) else str(path)
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("pptx", type=Path)
+    parser.add_argument("pdf", type=Path)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--notes", type=Path, default=NOTES_MD)
+    parser.add_argument("--source", default="build_deck.js")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
         print(__doc__)
         return 2
-    data = export(Path(argv[0]), Path(argv[1]))
-    problems = speaker_notes(data)
-    print(f"слайдов: {len(data['slides'])}, питч: {data['pitch']}; картинки и slides.json — в {OUT.relative_to(ROOT)}")
+    out = args.out.resolve()
+    data = export(args.pptx, args.pdf, out)
+    problems = speaker_notes(data, args.pptx, args.notes, args.source)
+    print(f"слайдов: {len(data['slides'])}, питч: {data['pitch']}; картинки и slides.json — в {_rel(out)}")
     for p in problems:
         print("— " + p)
     return 1 if problems else 0
