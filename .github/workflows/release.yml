@@ -71,6 +71,7 @@ jobs:
       - name: submission materials
         run: |
           cp submission/slides/Mandat.pdf "dist/Mandat-$VERSION.pdf"
+          cp submission/slides/Mandat_Tochka.pdf "dist/Mandat_Tochka-$VERSION.pdf"
           cp submission/analytics/out/Mandat_analytics_all.pdf "dist/Mandat_analytics-$VERSION.pdf"
           cp submission/analytics/out/Mandat_financial_model.xlsx "dist/Mandat_financial_model-$VERSION.xlsx"
       - name: build provenance
