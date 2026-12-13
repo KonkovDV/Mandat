@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="$csp">
+<title>Инвестиционная презентация для программы Точки — Мандат</title>
+<meta name="description" content="Инвестиционная презентация «Мандата» для программы Точки для стартапов: $tochka_count $tochka_word питча и приложение с ответами на вопросы инвестора, PDF и PPTX.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Мандат — инвестиционная презентация для программы Точки">
+<meta property="og:image" content="${site_url}og.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="assets/fonts/GolosText-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/Manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="js/theme.js"></script>
+<script type="module" src="js/pitch.js"></script>
+</head>
+<body>
+$header
+
+<main id="main">
+<section class="hero slim">
+  <div class="wrap">
+    <figure class="page-art photo">
+      <img src="img/anna-final-480.webp" srcset="img/anna-final-480.webp 480w, img/anna-final-960.webp 960w" sizes="200px" width="480" height="720" data-subject="0 0.03 0.8 1" alt="Анна, амбассадор «Мандата», с планшетом">
+    </figure>
+    <p class="kicker">Заявка в программу Точки для стартапов</p>
+    <h1>Инвестиционная презентация: $tochka_count $tochka_word на шесть минут и приложение</h1>
+    <p class="lead">Слайды по шаблону программы: рынок, клиенты, продукт, трекшн, бизнес-модель, финансы и запрос к Точке. Те же слайды, что в PDF и PPTX, под каждым — текст выступления. Листайте стрелками или пробелом, F — во весь экран, у каждого слайда свой адрес: <code>tochka.html#18</code>.</p>
+    <p class="cta">
+      <a class="btn primary" href="materials/Mandat_Tochka.pdf">Скачать PDF</a>
+      <a class="btn" href="materials/Mandat_Tochka.pptx">Скачать PPTX</a>
+      <a class="btn" href="materials/Mandat_financial_model.xlsx">Финансовая модель, XLSX</a>
+    </p>
+    <p class="fine">Числа на слайдах — из прогона ядра $as_of_ru и финансовой модели $model_version. Как всё работает, показывают <a href="index.html">демо в браузере</a> и <a href="economics.html">экономика для банка</a>.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="viewer" id="viewer" hidden>
+      <div class="stage" id="stage">
+        <img id="slide-img" src="slides/$tochka_first_src" alt="$tochka_first_alt" width="1600" height="900" fetchpriority="high">
+      </div>
+      <div class="controls">
+        <button class="btn small" type="button" id="prev" aria-label="Предыдущий слайд">←</button>
+        <button class="btn small" type="button" id="next" aria-label="Следующий слайд">→</button>
+        <button class="btn small" type="button" id="full">Во весь экран</button>
+        <span class="pos" id="cnt" aria-live="polite"></span>
+      </div>
+      <div class="progress" aria-hidden="true"><i id="pg"></i></div>
+      <nav class="thumbs" id="thumbs" aria-label="Слайды"></nav>
+      <div class="notes" id="notes" aria-live="polite"></div>
+    </div>
+    <ol class="slide-list" id="slide-list">
+$tochka_items
+    </ol>
+  </div>
+</section>
+</main>
+
+<script type="application/json" id="page-data">$data</script>
+$footer
+</body>
+</html>

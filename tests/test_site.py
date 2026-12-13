@@ -1,4 +1,5 @@
-"""Сайт проекта: девять страниц из evidence.json, модели, пакета правил и прогона ядра.
+"""Сайт проекта: девять страниц из evidence.json, модели, пакета правил и прогона ядра, и страница по прямой ссылке
+с инвестиционной презентацией для программы Точки.
 
 Без внешних запросов, встроенного кода и ключей стенда."""
 
@@ -20,6 +21,7 @@ from mandat.data import canonical_json  # noqa: E402
 from mandat.rules.pack import default_pack  # noqa: E402
 
 PAGES = [name for name, _ in build_site.PAGES]
+DIRECT = [name for name, _ in build_site.DIRECT]
 
 
 @pytest.fixture(scope="module")
@@ -82,7 +84,7 @@ def test_every_demo_case_has_a_report_and_no_key_material_is_published(site):
 def test_pages_make_no_external_requests_and_run_no_inline_scripts(site):
     """Ссылки наружу — только переходы по <a>; скрипты, стили, шрифт и картинки лежат рядом, встроенного кода нет."""
     css = (site / "style.css").read_text(encoding="utf-8")
-    for name in PAGES:
+    for name in [*PAGES, *DIRECT]:
         page = _page(site, name)
         for tag in re.findall(r"<script\b[^>]*>", page, re.I):
             if 'type="application/json"' in tag:
@@ -113,7 +115,7 @@ def test_pages_make_no_external_requests_and_run_no_inline_scripts(site):
 
 def test_styles_and_scripts_carry_the_version_of_their_content(site):
     """Как в rightrack: адрес стиля, скрипта и модуля несёт ?v= с хешем файла, старый кэш не подменит новую страницу."""
-    for name in [*PAGES, "404"]:
+    for name in [*PAGES, *DIRECT, "404"]:
         page = _page(site, name)
         urls = re.findall(r'(?:href|src)="((?:/Mandat/)?(?:style\.css|js/[\w-]+\.js)[^"]*)"', page)
         assert urls, name
@@ -191,7 +193,7 @@ def test_page_is_ready_for_phones_and_sharing(site):
 
 def test_images_are_local_sized_and_described(site):
     """Картинки лежат рядом, у каждой есть alt, у фото и 3D-значков заданы размеры: страница не прыгает при загрузке."""
-    for name in [*PAGES, "404"]:
+    for name in [*PAGES, *DIRECT, "404"]:
         page = _page(site, name)
         for tag in re.findall(r"<img\b[^>]*>", page):
             assert re.search(r'\salt="[^"]*"', tag), f"{name}: {tag}"
@@ -218,7 +220,7 @@ def test_fonts_are_woff2_and_tables_scroll_inside_their_frame(site):
         assert f'font-family: "{family}"' in css, family
     for license_file in ("OFL.txt", "OFL-Manrope.txt", "OFL-CormorantGaramond.txt"):
         assert "SIL Open Font License" in (site / "assets" / "fonts" / license_file).read_text(encoding="utf-8")
-    for name in PAGES:
+    for name in [*PAGES, *DIRECT]:
         page = _page(site, name)
         wrapped = len(re.findall(r'<div class="table-wrap[^"]*"[^>]*>\s*<table', page))
         assert page.count("<table") == wrapped, name
@@ -348,9 +350,40 @@ def test_pitch_page_shows_every_slide_of_the_deck(site):
     assert page.count('<li id="slide-') == count
 
 
+def test_tochka_page_shows_its_own_deck_and_stays_out_of_the_menu(site):
+    """Презентация для программы Точки: все слайды колоды Mandat_Tochka, картинки сняты с того же PPTX и PDF, что
+    лежат в материалах; страница открывается по прямой ссылке из заявки, в меню и поиске её нет."""
+    import hashlib
+    import zipfile
+
+    deck = ROOT / "submission" / "slides" / "Mandat_Tochka.pptx"
+    with zipfile.ZipFile(deck) as z:
+        count = len([n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)])
+    data = _data(site, "tochka")
+    assert len(data["slides"]) == count and 0 < data["pitch"] < count
+    exported = json.loads((ROOT / "site" / "slides" / "tochka" / "slides.json").read_text(encoding="utf-8"))
+    assert exported["pptx_sha256"] == hashlib.sha256(deck.read_bytes()).hexdigest(), "слайды сайта не с этой колоды"
+    pdf = deck.with_suffix(".pdf")
+    assert exported["pdf_sha256"] == hashlib.sha256(pdf.read_bytes()).hexdigest(), "слайды сайта не с этого PDF"
+    for slide in data["slides"]:
+        assert slide["src"].startswith("tochka/slide-"), slide["src"]
+        assert (site / "slides" / "tochka" / slide["image"]).is_file(), slide["image"]
+    page = _page(site, "tochka")
+    assert page.count('<li id="slide-') == count
+    assert "$" not in re.sub(r'<script type="application/json"[^>]*>.*?</script[^>]*>', "", page, flags=re.S | re.I)
+    assert f'<meta http-equiv="Content-Security-Policy" content="{build_site.CSP}">' in page
+    assert '<meta name="robots" content="noindex">' in page
+    assert "Сборка" in page and "Код на GitHub" in page
+    for name in ("Mandat_Tochka.pdf", "Mandat_Tochka.pptx", "Mandat_financial_model.xlsx"):
+        assert f'href="materials/{name}"' in page and (site / "materials" / name).is_file(), name
+    assert 'aria-current="page"' not in page
+    for name in [*PAGES, "404"]:
+        assert "tochka.html" not in _page(site, name), f"{name}: ссылка на страницу для Точки"
+
+
 def test_speculation_rules_prerender_only_site_pages(site):
     """Предзагрузка по наведению — только страницы сайта; CSP разрешает её JSON, но не встроенный код."""
-    for name in PAGES:
+    for name in [*PAGES, *DIRECT]:
         page = _page(site, name)
         rules = re.findall(r'<script type="speculationrules">(.*?)</script>', page, re.S)
         assert len(rules) == 1, name

@@ -31,6 +31,9 @@ const TYPES = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 const PAGES = ["index", "cases", "showcase", "verify", "economics", "pilot", "law", "criteria", "pitch"];
+// Страницы по прямой ссылке, вне меню (DIRECT в scripts/build_site.py): проверяются так же, как страницы меню.
+const DIRECT = ["tochka"];
+const ALL = [...PAGES, ...DIRECT];
 
 // Страница проверяется так, как её отдаст GitHub Pages: по HTTP, под /Mandat/, с типами файлов и своей 404.
 function serve(root) {
@@ -377,6 +380,11 @@ async function scenarios(context, base, problems) {
   await page.keyboard.press("Control+f");
   await page.keyboard.press("f");
   expect((await page.evaluate(() => window.__fs)) === 1, "слайды: F не включает весь экран или Ctrl+F перехвачен");
+  // Колода для программы Точки: свои слайды в slides/tochka, адрес слайда работает так же.
+  await page.goto(base + "tochka.html#18");
+  const tochka = await page.evaluate(() => JSON.parse(document.getElementById("page-data").textContent).slides.length);
+  expect((await page.locator("#cnt").innerText()) === `18 / ${tochka}`, "Точка: адрес #18 не открыл слайд 18");
+  expect(/\/slides\/tochka\/slide-18\.webp/.test(await page.locator("#slide-img").evaluate((i) => i.src)), "Точка: на месте слайда 18 чужая картинка");
 
   // Остальное: сценарий захвата, закон, пилот, критерии.
   await page.goto(base + "showcase.html");
@@ -410,7 +418,7 @@ async function axe(context, base, problems) {
     return;
   }
   const page = await context.newPage();
-  for (const name of PAGES) {
+  for (const name of ALL) {
     await page.goto(base + name + ".html");
     await page.addScriptTag({ path: axePath });
     const found = await page.evaluate(async () => {
@@ -438,7 +446,7 @@ async function axe(context, base, problems) {
         viewport: { width, height }, deviceScaleFactor: scale, isMobile: mobile && width < 1024, hasTouch: mobile,
         colorScheme: scheme, reducedMotion: shots ? "reduce" : "no-preference", locale: "ru-RU", timezoneId: "Europe/Moscow",
       });
-      for (const p of PAGES) {
+      for (const p of ALL) {
         const page = await context.newPage();
         const label = `${name} ${width}×${height} ${scheme === "dark" ? "тёмная" : "светлая"} · ${p}`;
         await checkLayout(page, `${base}${p}.html`, problems, label);
@@ -466,7 +474,7 @@ async function axe(context, base, problems) {
   await audit.close();
   await browser.close();
   server.close();
-  console.log(`проверено страниц: ${pages} (${DEVICES.length} устройств × 2 темы × ${PAGES.length} страниц, отчёты — в светлой) и сценарии взаимодействия`);
+  console.log(`проверено страниц: ${pages} (${DEVICES.length} устройств × 2 темы × ${ALL.length} страниц, отчёты — в светлой) и сценарии взаимодействия`);
   if (problems.length) {
     console.log(problems.map((p) => "— " + p).join("\n"));
     process.exit(1);
