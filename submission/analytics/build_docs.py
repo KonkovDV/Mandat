@@ -950,6 +950,7 @@ def context() -> dict:
         "opt": sc[2],
         "bank": m["bank"],
         "mk": m["market"],
+        "un": m["unit"],
         "inp": inp,
         "plan": m["plan"],
         "years": m["years"],
