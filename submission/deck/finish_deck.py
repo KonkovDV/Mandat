@@ -37,7 +37,7 @@ SLOTS = [
     "hlink",
     "folHlink",
 ]
-AUTHOR = "Команда «Мандат»"
+AUTHOR = "Команда «Мандата»"
 DECORATIVE = (
     '<a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}">'
     '<adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/>'
