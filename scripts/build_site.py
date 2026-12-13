@@ -66,6 +66,8 @@ STATIC = (
 MATERIALS = {
     "Mandat.pdf": ROOT / "submission" / "slides" / "Mandat.pdf",
     "Mandat.pptx": ROOT / "submission" / "slides" / "Mandat.pptx",
+    "Mandat_Tochka.pdf": ROOT / "submission" / "slides" / "Mandat_Tochka.pdf",
+    "Mandat_Tochka.pptx": ROOT / "submission" / "slides" / "Mandat_Tochka.pptx",
     "Mandat_analytics_all.pdf": ROOT / "submission" / "analytics" / "out" / "Mandat_analytics_all.pdf",
     "Mandat_financial_model.xlsx": ROOT / "submission" / "analytics" / "out" / "Mandat_financial_model.xlsx",
     "Mandat_demo.mp4": ROOT / "submission" / "video" / "out" / "Mandat_demo.mp4",
@@ -91,6 +93,9 @@ PAGES = (
     ("criteria", "Критерии"),
     ("pitch", "Слайды"),
 )
+# Страницы по прямой ссылке: в меню, «Назад» и «Дальше» и маршруты они не входят. Инвестиционная презентация
+# для программы Точки открывается из заявки в Точку; колода — submission/deck/tochka_slides.js, make deck-tochka.
+DIRECT = (("tochka", "Инвестиционная презентация для программы Точки"),)
 # Политика страниц: скрипты, стили, шрифты и картинки — только со своего адреса; встроенных скриптов и стилей нет.
 # 'inline-speculation-rules' разрешает только JSON правил предзагрузки (SPECULATION), а не встроенный код.
 CSP = (
@@ -761,18 +766,23 @@ def _criteria_html(criteria: dict[str, Any]) -> dict[str, str]:
 # ---------- Слайды ----------
 
 
-def _slides() -> dict[str, Any]:
-    path = SITE / "slides" / "slides.json"
+def _slides(sub: str = "") -> dict[str, Any]:
+    """Слайды колоды из slides.json, который пишет submission/deck/export_slides.py. sub — папка другой колоды
+    внутри site/slides (tochka — колода для программы Точки); адреса картинок считаются от site/slides."""
+    folder = SITE / "slides" / sub if sub else SITE / "slides"
+    where = f"site/slides/{sub}/" if sub else "site/slides/"
+    path = folder / "slides.json"
     if not path.exists():
-        raise SystemExit("нет site/slides/slides.json: соберите колоду и выполните submission/deck/export_slides.py")
+        raise SystemExit(f"нет {where}slides.json: соберите колоду и выполните submission/deck/export_slides.py")
     slides = json.loads(path.read_text(encoding="utf-8"))
+    prefix = f"{sub}/" if sub else ""
     for slide in slides["slides"]:
         for key in ("image", "thumb"):
-            if not (SITE / "slides" / slide[key]).is_file():
-                raise SystemExit(f"нет картинки слайда {slide[key]}: выполните submission/deck/export_slides.py")
+            if not (folder / slide[key]).is_file():
+                raise SystemExit(f"нет картинки слайда {where}{slide[key]}: выполните submission/deck/export_slides.py")
         # Слайды при пересборке колоды меняются под теми же именами: версия в адресе, как у стилей и скриптов.
-        slide["src"] = f"{slide['image']}?v={_version(SITE / 'slides' / slide['image'])}"
-        slide["thumb_src"] = f"{slide['thumb']}?v={_version(SITE / 'slides' / slide['thumb'])}"
+        slide["src"] = f"{prefix}{slide['image']}?v={_version(folder / slide['image'])}"
+        slide["thumb_src"] = f"{prefix}{slide['thumb']}?v={_version(folder / slide['thumb'])}"
     return slides
 
 
@@ -1446,6 +1456,25 @@ def build(out: Path, demo_dir: Path | None = None) -> Path:
             "</body>", f'<script type="application/json" id="site-routes">{routes}</script>\n</body>', 1
         )
         (out / f"{name}.html").write_text(_typo(page), encoding="utf-8")
+    # Инвестиционная презентация для программы Точки: тот же просмотр слайдов, своя колода и свои файлы.
+    tochka = _slides("tochka")
+    page = Template((SITE / "tochka.html").read_text(encoding="utf-8")).substitute(
+        {
+            **base,
+            "header": _header(""),
+            "footer": footer,
+            "data": _json_block(tochka),
+            "tochka_items": _slide_items(tochka),
+            "tochka_first_src": _esc(tochka["slides"][0]["src"]),
+            "tochka_first_alt": _esc(f"Слайд 1: {tochka['slides'][0]['title']}"),
+            "tochka_count": str(tochka["pitch"]),
+            "tochka_word": _plural(tochka["pitch"], "слайд", "слайда", "слайдов"),
+            "model_version": _esc(model["version"]),
+        }
+    )
+    page = page.replace("</head>", f'<script type="module" src="js/nav.js"></script>\n{SPECULATION}\n</head>', 1)
+    page = page.replace("</body>", f'<script type="application/json" id="site-routes">{routes}</script>\n</body>', 1)
+    (out / "tochka.html").write_text(_typo(page), encoding="utf-8")
     page404 = Template((SITE / "404.html").read_text(encoding="utf-8")).substitute(
         {**base, "header": _header(""), "footer": footer, "data": "null", "sitemap": _lost_map()}
     )
