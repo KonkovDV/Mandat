@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: install lint test claims rules-doc cedar check demo showcase eval evidence hooks serve doctor clean deck demo-cards analytics video submission
+.PHONY: install lint test claims rules-doc cedar check demo showcase eval evidence hooks serve doctor clean deck deck-tochka demo-cards analytics video submission
 
 install:
 	$(PY) -m pip install --require-hashes -r requirements/pip.lock
@@ -63,6 +63,19 @@ deck:
 	$(PY) submission/deck/finish_deck.py --pdf submission/slides/Mandat.pdf
 	$(PY) submission/deck/qa_deck.py submission/slides/Mandat.pdf
 	$(PY) submission/deck/export_slides.py submission/slides/Mandat.pptx submission/slides/Mandat.pdf
+
+# Колода для заявки в программу Точки для стартапов: те же макеты и числа, слайды — submission/deck/tochka_slides.js.
+# Картинки слайдов — в site/slides/tochka для страницы tochka.html, текст выступления — submission/tochka/SPEAKER_NOTES.md.
+deck-tochka:
+	mandat showcase --out var/showcase > /dev/null
+	$(PY) scripts/build_site.py --scrub var/scrub.json > /dev/null
+	cd submission/deck && npm ci && DECK_PROFILE=tochka node build_deck.js ../../evidence.json ../slides/Mandat_Tochka.pptx
+	$(PY) submission/deck/finish_deck.py submission/slides/Mandat_Tochka.pptx
+	soffice --headless --convert-to pdf --outdir submission/slides submission/slides/Mandat_Tochka.pptx
+	$(PY) submission/deck/finish_deck.py --pdf submission/slides/Mandat_Tochka.pdf
+	$(PY) submission/deck/qa_deck.py submission/slides/Mandat_Tochka.pdf
+	$(PY) submission/deck/export_slides.py --out site/slides/tochka --notes submission/tochka/SPEAKER_NOTES.md \
+		--source submission/deck/tochka_slides.js submission/slides/Mandat_Tochka.pptx submission/slides/Mandat_Tochka.pdf
 
 analytics:
 	$(PY) submission/analytics/build_model.py
