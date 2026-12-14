@@ -386,7 +386,7 @@ async function scenarios(context, base, problems) {
   expect((await page.locator("#cnt").innerText()) === `18 / ${tochka}`, "Точка: адрес #18 не открыл слайд 18");
   expect(/\/slides\/tochka\/slide-18\.webp/.test(await page.locator("#slide-img").evaluate((i) => i.src)), "Точка: на месте слайда 18 чужая картинка");
 
-  // Остальное: сценарий захвата, закон, пилот, критерии.
+  // Остальное: сценарий захвата, закон, пилот, доказательства.
   await page.goto(base + "showcase.html");
   await page.locator("#reset").click();
   expect((await page.locator("#pos").innerText()) === "Шаг 1 из 7", "захват: «Сначала» не вернул к шагу 1");
@@ -397,7 +397,7 @@ async function scenarios(context, base, problems) {
   expect((await page.locator("#plan li").count()) === 4, "пилот: календарь не из четырёх строк");
   await page.goto(base + "criteria.html");
   await page.locator("#q").fill("защит");
-  expect(/найдено/.test(await page.locator("#found").innerText()), "критерии: поиск ничего не нашёл");
+  expect(/найдено/.test(await page.locator("#found").innerText()), "доказательства: поиск ничего не нашёл");
 
   if (errors.length) problems.push("сценарии: " + errors.slice(0, 3).join("; "));
   await page.close();

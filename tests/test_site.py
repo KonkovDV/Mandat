@@ -87,8 +87,8 @@ def test_pages_make_no_external_requests_and_run_no_inline_scripts(site):
     for name in [*PAGES, *DIRECT]:
         page = _page(site, name)
         for tag in re.findall(r"<script\b[^>]*>", page, re.I):
-            if 'type="application/json"' in tag:
-                continue
+            if 'type="application/json"' in tag or 'type="application/ld+json"' in tag:
+                continue  # данные страницы и описание для поисковиков: браузер их не исполняет
             if 'type="speculationrules"' in tag:
                 continue  # правила предзагрузки — данные, а не код; проверяются отдельно
             src = re.search(r'\ssrc="([^"]+)"', tag)
@@ -175,7 +175,8 @@ def test_law_calendar_on_the_page_is_the_rule_pack_catalogue(site):
 
 
 def test_page_is_ready_for_phones_and_sharing(site):
-    """Телефон, планшет и компьютер: viewport, цвет панели браузера, иконки, manifest и картинка для мессенджеров."""
+    """Телефон, планшет и компьютер: viewport, цвет панели браузера, иконки, manifest и картинка для мессенджеров;
+    поисковику — карта сайта с адресами canonical всех страниц меню."""
     page = _page(site)
     assert 'name="viewport" content="width=device-width' in page
     assert page.count('name="theme-color"') == 2
@@ -189,6 +190,20 @@ def test_page_is_ready_for_phones_and_sharing(site):
     assert (site / image.group(1).removeprefix(build_site.SITE_URL).split("?")[0]).is_file()
     assert re.search(r"\?v=[0-9a-f]{8}$", image.group(1)), "превью ссылки без версии: мессенджер покажет старое"
     assert (site / "404.html").is_file()
+    import xml.etree.ElementTree as ET
+
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    urls = [loc.text for loc in ET.parse(site / "sitemap.xml").getroot().findall("s:url/s:loc", ns)]
+    assert len(urls) == len(build_site.PAGES) and len(set(urls)) == len(urls)
+    for name, _ in build_site.PAGES:
+        canonical = re.search(r'<link rel="canonical" href="([^"]+)">', _page(site, name))
+        assert canonical is not None and canonical.group(1) in urls, name
+    assert not any("tochka" in url or "404" in url for url in urls)
+    ld = re.search(r'<script type="application/ld\+json">(.+?)</script>', page)
+    assert ld is not None, "на главной нет описания кода для поисковиков"
+    software = json.loads(ld.group(1))
+    assert software["version"] == build_site.__version__ and software["codeRepository"] == build_site.REPO
+    assert software["url"] in urls
 
 
 def test_images_are_local_sized_and_described(site):
@@ -228,10 +243,11 @@ def test_fonts_are_woff2_and_tables_scroll_inside_their_frame(site):
 
 
 def test_criteria_and_value_for_the_bank_come_from_the_model(site):
-    """Критерии оценки на первом экране: шесть критериев на сто баллов; экономика — из модели, как в анкете."""
+    """Шесть вопросов перед пилотом на главной, без баллов конкурса; экономика — из модели, как в анкете."""
     page = _page(site)
-    points = [int(p.split("–")[1]) for p in re.findall(r'<span class="pts">([^<]+)</span>', page)]
-    assert points == [18, 22, 22, 16, 12, 10] and sum(points) == 100
+    start = page.index('id="experts"')
+    experts = page[start : page.index("</section>", start)]
+    assert experts.count('<li class="reveal">') == 6 and 'class="pts"' not in page and "балл" not in page
     assert page.index('id="stages"') < page.index('id="pain"') < page.index('id="value"') < page.index('id="pilot"')
     values = build_site.economics()
     unit = build_site.effect_model.unit_economics()[1]
@@ -327,13 +343,13 @@ def test_calculator_reads_the_model_of_the_analytics_package(site):
 
 
 def test_criteria_page_is_the_materials_plan(site):
-    """Критерии оценки на сайте собраны из таблиц submission/README.md и README.md: расходиться им негде."""
+    """Доказательства на сайте собраны из таблиц submission/README.md и README.md: расходиться им негде."""
     criteria = build_site._criteria()
-    assert [r["max"] for r in criteria["scored"]] == [18, 22, 22, 16, 12, 10]
-    assert criteria["next"] and criteria["conditions"]
+    assert len(criteria["proof"]) == 6 and criteria["next"] and criteria["conditions"]
     page = _page(site, "criteria")
-    for row in criteria["scored"]:
-        assert row["name"] in page, row["name"]
+    assert "балл" not in page and 'class="pts"' not in page
+    for row in criteria["proof"]:
+        assert row["name"] in page and row["answer"] in page, row["name"]
 
 
 def test_pitch_page_shows_every_slide_of_the_deck(site):

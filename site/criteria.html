@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="$csp">
-<title>Критерии оценки — Мандат</title>
-<meta name="description" content="Шесть критериев оценки, следующий этап и требования банка: что показывает «Мандат» по каждому и где это проверить.">
+<title>Доказательства — Мандат</title>
+<meta name="description" content="Шесть вопросов перед пилотом, следующий этап и требования банка: что показывает «Мандат» по каждому и где это проверить.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="Мандат — ответ на каждый критерий оценки">
-<meta property="og:description" content="Шесть критериев оценки, следующий этап и требования банка: что показывает «Мандат» по каждому и где это проверить.">
+<meta property="og:title" content="Мандат — что показываем перед пилотом и где это проверить">
+<meta property="og:description" content="Шесть вопросов перед пилотом, следующий этап и требования банка: что показывает «Мандат» по каждому и где это проверить.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ru_RU">
 <meta property="og:site_name" content="Мандат">
@@ -37,9 +37,9 @@ $header
 <section class="hero slim">
   <div class="wrap">
     <img class="page-art" src="img/icon-criteria.webp" width="341" height="341" alt="">
-    <p class="kicker">Критерии оценки и требования банка</p>
-    <h1>Ответ на каждый критерий и где его проверить</h1>
-    <p class="lead">Шесть критериев, по которым оценивают решение перед пилотом, в сумме 100 баллов. По каждому — что сделано и где это проверить. Таблицы страницы собираются из пакета материалов в репозитории и не расходятся с ним.</p>
+    <p class="kicker">Доказательства и требования банка</p>
+    <h1>Что показываем перед пилотом и где это проверить</h1>
+    <p class="lead">Шесть вопросов, которые банк и инвестор задают решению перед пилотом: данные, техника, ценность, зрелость, рынок и пилот. По каждому — что сделано и где это проверить. Таблицы страницы собираются из пакета материалов в репозитории и не расходятся с ним.</p>
     $audience
     <!--toc-->
   </div>
@@ -48,12 +48,12 @@ $header
 <section class="sec">
   <div class="wrap">
     <div class="tabs" id="tabs" role="tablist" aria-label="Разделы">
-      <button type="button" role="tab" id="t-crit" aria-controls="p-crit" aria-selected="true">Критерии · $criteria_total баллов</button>
+      <button type="button" role="tab" id="t-crit" aria-controls="p-crit" aria-selected="true">Шесть вопросов</button>
       <button type="button" role="tab" id="t-next" aria-controls="p-next" aria-selected="false">Пилот и масштабирование</button>
       <button type="button" role="tab" id="t-req" aria-controls="p-req" aria-selected="false">Требования банка</button>
     </div>
     <div class="crit-tools">
-      <input type="search" id="q" placeholder="Найти: защита данных, пилот, рынок…" aria-label="Найти в критериях" hidden>
+      <input type="search" id="q" placeholder="Найти: защита данных, пилот, рынок…" aria-label="Найти на странице" hidden>
       <span class="note" id="found" aria-live="polite"></span>
     </div>
 
@@ -66,10 +66,9 @@ $header
           <li><b>Посчитать финансовую модель</b><span>три сценария, окупаемость в базовом — $payback</span></li>
           <li><b>Показать защиту данных</b><span>$ready_ok из $ready_all пунктов чек-листа закрыты тестами</span></li>
         </ul>
-        <h3>Шесть критериев: главный результат по каждому</h3>
+        <h3>Шесть вопросов: главный результат по каждому</h3>
         <ol class="done-grid">
           <li>
-            <span class="pts">0–18 баллов</span>
             <h3>Данные, безопасность и комплаенс</h3>
             <p class="done-fact"><b>$ready_ok из $ready_all</b> пунктов чек-листа по защите данных закрыты тестами, у остальных есть владелец в банке</p>
             <ul class="done-list">
@@ -81,7 +80,6 @@ $header
             <a class="more" href="index.html#data">Как защищены данные</a>
           </li>
           <li>
-            <span class="pts">0–22 балла</span>
             <h3>Техническая реализация и масштабирование</h3>
             <p class="done-fact"><b>$tests</b> $tests_word, покрытие $coverage&nbsp;%; CI — Linux и Windows</p>
             <ul class="done-list">
@@ -93,8 +91,7 @@ $header
             <a class="more" href="showcase.html">Захват по шагам</a>
           </li>
           <li>
-            <span class="pts">0–22 балла</span>
-            <h3>Оценка ценности: unit-экономика, эффект и ROI</h3>
+            <h3>Оценка ценности: юнит-экономика, эффект и ROI</h3>
             <p class="done-fact"><b>≈$unit_mandat&nbsp;₽</b> обходится банку «Мандат» на одну проверку; ручная проверка сегодня — ≈$unit_manual&nbsp;₽</p>
             <ul class="done-list">
               <li>Разовые затраты банка возвращаются за $payback в базовом сценарии</li>
@@ -104,7 +101,6 @@ $header
             <a class="more" href="economics.html">Калькулятор на своих допущениях</a>
           </li>
           <li>
-            <span class="pts">0–16 баллов</span>
             <h3>Зрелость решения и прогресс</h3>
             <p class="done-fact"><b>$rules&nbsp;$rules_word</b> — у каждого норма закона, тест и карточка для юриста</p>
             <ul class="done-list">
@@ -116,7 +112,6 @@ $header
             <a class="more" href="$repo/blob/main/CHANGELOG.md">История изменений</a>
           </li>
           <li>
-            <span class="pts">0–12 баллов</span>
             <h3>Подтверждённость проблемы и рынка</h3>
             <p class="done-fact"><b>$incidents_9m</b> операций без согласия у юрлиц за девять месяцев 2026 года на $loss_9m_bln&nbsp;млрд&nbsp;₽ (Банк России)</p>
             <ul class="done-list">
@@ -127,7 +122,6 @@ $header
             <a class="more" href="index.html#pain">Проблема и цифры</a>
           </li>
           <li>
-            <span class="pts">0–10 баллов</span>
             <h3>Реалистичность пилота</h3>
             <p class="done-fact"><b>6 недель</b> в теневом режиме после 4–8 недель подготовки, на одной операции: подпись платежей по доверенности</p>
             <ul class="done-list">
@@ -140,9 +134,9 @@ $header
         </ol>
       </div>
       <details class="fold" id="crit-proof">
-        <summary>Подробно: доказательства по каждому критерию</summary>
+        <summary>Подробно: доказательства по каждому вопросу</summary>
         <ol class="crit">
-$crit_scored
+$crit_proof
         </ol>
       </details>
     </div>

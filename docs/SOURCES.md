@@ -77,4 +77,4 @@
 - опросы Fenergo 2022 и 2025 — данные поставщика ПО (M-11);
 - aif.ru (M-09), bankinform.ru (M-19), buh.ru (M-24) — пересказ пресс-релизов и налоговых правил.
 
-Критерии оценки и требования банка с ответами — в [submission/README.md](../submission/README.md).
+Доказательства по шести вопросам перед пилотом — в [submission/README.md](../submission/README.md), требования банка с ответами — в [README](../README.md#что-нужно-банку).

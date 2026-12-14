@@ -1,7 +1,7 @@
 """Сайт проекта для GitHub Pages: девять страниц, у каждой свои данные из настоящего прогона.
 
 Страницы — шаблоны ``site/*.html``. Числа подставляются из ``evidence.json``, деньги — из пересчитанной модели пакета
-аналитики, календарь норм — из пакета правил, критерии — из таблиц ``submission/README.md`` и ``README.md``,
+аналитики, календарь норм — из пакета правил, доказательства — из таблиц ``submission/README.md`` и ``README.md``,
 слайды — из ``site/slides`` (их выгружает ``submission/deck/export_slides.py`` после сборки колоды), фото амбассадора
 и 3D-значки — из ``site/img`` (их пишет ``submission/deck/import_visuals.py`` из файлов Figma, docs/VISUALS.md).
 Кейсы, удостоверение, журнал и сценарий захвата берутся из ``mandat demo``, ``mandat monitor`` и ``mandat showcase``
@@ -35,6 +35,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from mandat import __version__  # noqa: E402
 from mandat.audit import journal, merkle  # noqa: E402
 from mandat.data import load_json  # noqa: E402
 from mandat.rules.pack import default_pack  # noqa: E402
@@ -81,6 +82,19 @@ VERDICTS = {
 REPO = "https://github.com/KonkovDV/Mandat"
 # Адрес страницы на GitHub Pages: нужен метаданным Open Graph и ссылкам в колоде, браузер по нему ничего не грузит.
 SITE_URL = "https://konkovdv.github.io/Mandat/"
+# Описание кода для поисковиков (schema.org) на главной: что это, где исходники, лицензия и версия релиза.
+SOFTWARE = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Мандат",
+    "description": "Проверка полномочий представителя компании для банка: МЧД, ЕГРЮЛ и устав на дату операции",
+    "url": SITE_URL,
+    "codeRepository": REPO,
+    "license": "https://opensource.org/license/mit",
+    "programmingLanguage": "Python",
+    "inLanguage": "ru",
+    "version": __version__,
+}
 # Страницы в порядке меню. Главная в меню не входит: на неё ведёт знак в шапке.
 PAGES = (
     ("index", "Главная"),
@@ -90,7 +104,7 @@ PAGES = (
     ("economics", "Экономика"),
     ("pilot", "Пилот"),
     ("law", "Закон"),
-    ("criteria", "Критерии"),
+    ("criteria", "Доказательства"),
     ("pitch", "Слайды"),
 )
 # Страницы по прямой ссылке: в меню, «Назад» и «Дальше» и маршруты они не входят. Инвестиционная презентация
@@ -638,7 +652,7 @@ def _law_rows() -> str:
     return "\n".join(rows)
 
 
-# ---------- Критерии: таблицы README — один источник для сайта и пакета материалов ----------
+# ---------- Доказательства: таблицы README — один источник для сайта и пакета материалов ----------
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 CODE = re.compile(r"`([^`]+)`")
@@ -706,43 +720,28 @@ def _criteria() -> dict[str, Any]:
     text = plan.read_text(encoding="utf-8")
     base = plan.relative_to(ROOT)
 
-    def scored(heading: str) -> list[dict[str, Any]]:
-        out = []
-        for name, points, answer, lack in _table(text, heading):
-            low, _, high = points.partition("–")
-            out.append(
-                {
-                    "name": name,
-                    "points": points,
-                    "max": int(high or low),
-                    "answer": _inline(answer, base),
-                    "lack": _inline(lack, base) if lack.strip("— ") else "",
-                }
-            )
-        return out
-
+    proof = [
+        {"name": name, "answer": _inline(answer, base), "lack": _inline(lack, base) if lack.strip("— ") else ""}
+        for name, answer, lack in _table(text, "## Доказательства перед пилотом")
+    ]
     readme = ROOT / "README.md"
     conditions = [
         {"name": _inline(cond, readme.relative_to(ROOT)), "answer": _inline(how, readme.relative_to(ROOT))}
-        for cond, how in _table(readme.read_text(encoding="utf-8"), "## Задача банка")
+        for cond, how in _table(readme.read_text(encoding="utf-8"), "## Что нужно банку")
     ]
     upcoming = [
         {"name": _inline(want, base), "ready": _inline(ready, base), "next": _inline(nxt, base)}
         for want, ready, nxt in _table(text, "## Следующий этап: пилот")
     ]
-    return {
-        "scored": scored("## Критерии оценки"),
-        "next": upcoming,
-        "conditions": conditions,
-    }
+    return {"proof": proof, "next": upcoming, "conditions": conditions}
 
 
 def _criteria_html(criteria: dict[str, Any]) -> dict[str, str]:
-    def scored(rows: list[dict[str, Any]]) -> str:
+    def proof(rows: list[dict[str, Any]]) -> str:
         items = []
         for row in rows:
             lack = f'<p class="lack"><b>Что решает пилот:</b> {row["lack"]}</p>' if row["lack"] else ""
-            head = f'<b>{_esc(row["name"])}</b><span class="pts">{_esc(row["points"])} баллов</span>'
+            head = f"<b>{_esc(row['name'])}</b>"
             items.append(f'<li><div class="head">{head}</div><p class="where">{row["answer"]}</p>{lack}</li>')
         return "\n".join(items)
 
@@ -756,10 +755,9 @@ def _criteria_html(criteria: dict[str, Any]) -> dict[str, str]:
         for row in criteria["conditions"]
     )
     return {
-        "crit_scored": scored(criteria["scored"]),
+        "crit_proof": proof(criteria["proof"]),
         "crit_next": upcoming,
         "crit_conditions": conditions,
-        "criteria_total": str(sum(r["max"] for r in criteria["scored"])),
     }
 
 
@@ -916,7 +914,7 @@ PAGE_NOTES = {
     "economics": ("Сколько стоит проверка и когда окупается «Мандат»", "economics"),
     "pilot": ("Шесть недель в тени, ворота до второго банка и роли сторон", "pilot"),
     "law": ("Какие акты действуют на дату и какие правила на них опираются", "law"),
-    "criteria": ("Ответ на каждый критерий оценки и где его проверить", "criteria"),
+    "criteria": ("Что показываем перед пилотом и где это проверить", "criteria"),
     "pitch": ("Презентация и текст выступления под каждым слайдом", "search"),
 }
 # Маршруты: шаг — страница (или раздел главной) и что на ней смотреть именно этой роли; в конце — документы глубже.
@@ -926,17 +924,17 @@ ROUTES: tuple[dict[str, Any], ...] = (
         "title": "Эксперты и инвесторы",
         "short": "Эксперты",
         "time": "10 минут",
-        "lead": "В порядке критериев: ответ с доказательством, захват, проверка, деньги и где что лежит.",
+        "lead": "По шести вопросам перед пилотом: ответ с доказательством, захват, проверка, деньги и где что лежит.",
         "steps": (
             ("cases", "Поменяйте факты кейса 14: ответ даёт ядро, у каждого вывода — норма"),
             ("showcase", "Семь шагов: допуск платежа, отказ повтору, остановка после признаков захвата"),
             ("verify", "Подпись и статус удостоверения проверяет ваш браузер, без доступа к базе"),
             ("economics", "Проверка вручную и с «Мандатом»: стоимость и окупаемость на ваших допущениях"),
-            ("criteria", "Каждый критерий оценки: что показываем, что даст пилот и где проверить"),
+            ("criteria", "Шесть вопросов перед пилотом: что показываем, что даст пилот и где проверить"),
         ),
         "docs": (
             ("docs/EXPERTS.md", "Для экспертов: питч, демо и трудные вопросы"),
-            ("docs/CRITERIA.md", "Доказательства по критериям оценки"),
+            ("docs/CRITERIA.md", "Доказательства по шести вопросам перед пилотом"),
         ),
     },
     {
@@ -1170,7 +1168,7 @@ def _site_map(prefix: str = "") -> str:
     )
     docs = (
         f'<li><a href="{REPO}#readme">README и запуск</a></li>'
-        f'<li><a href="{REPO}/blob/main/docs/CRITERIA.md">Доказательства по критериям</a></li>'
+        f'<li><a href="{REPO}/blob/main/docs/CRITERIA.md">Доказательства перед пилотом</a></li>'
         f'<li><a href="{REPO}/blob/main/LIMITS.md">Границы MVP</a></li>'
         f'<li><a href="{REPO}/blob/main/SECURITY.md">Безопасность</a></li>'
     )
@@ -1451,6 +1449,9 @@ def build(out: Path, demo_dir: Path | None = None) -> Path:
         page = page.replace("<!--toc-->", _toc(page), 1)
         if name != "index":
             page = page.replace("</main>", f"{_pager(name)}</main>", 1)
+        else:
+            ld = f'<script type="application/ld+json">{_json_block(SOFTWARE)}</script>'
+            page = page.replace("</head>", f"{ld}\n</head>", 1)
         page = page.replace("</head>", f'<script type="module" src="js/nav.js"></script>\n{SPECULATION}\n</head>', 1)
         page = page.replace(
             "</body>", f'<script type="application/json" id="site-routes">{routes}</script>\n</body>', 1
@@ -1495,6 +1496,16 @@ def build(out: Path, demo_dir: Path | None = None) -> Path:
     for name, source in MATERIALS.items():
         shutil.copy2(source, materials / name)
     (out / ".nojekyll").write_text("", encoding="utf-8")
+    # Карта сайта для поисковиков: страницы меню по адресам canonical. Страница Точки и 404 закрыты noindex и в карту
+    # не входят. robots.txt не кладём: поисковик читает его только из корня домена, а сайт живёт в /Mandat/.
+    urls = [SITE_URL if name == "index" else f"{SITE_URL}{name}.html" for name, _ in PAGES]
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{url}</loc></url>\n" for url in urls)
+        + "</urlset>\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     _stamp(out)
     return out / "index.html"
 
