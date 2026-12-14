@@ -948,6 +948,7 @@ def context() -> dict:
         "cons": sc[0],
         "base": sc[1],
         "opt": sc[2],
+        "five": {"s": m["five_t1"]["series"], "c": m["five_t1"]["const"]},
         "bank": m["bank"],
         "mk": m["market"],
         "un": m["unit"],

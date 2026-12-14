@@ -75,7 +75,7 @@ def main() -> int:
     vendor = [
         (sum(base_row), "база: " + ", ".join(str(2027 + i) for i, n in enumerate(base_row) for _ in range(n)), {}),
         (3, "2029, 2030, 2031", t1_base([0, 0, 1, 1, 1])),
-        (4, "по одному в год с 2028", t1_base([0, 1, 1, 1, 1])),
+        (4, "по одному в год с 2028", t1_base(inputs["plan"]["five_t1"]["values"])),
         (5, "с 2028, в 2031 — два", t1_base([0, 1, 1, 1, 2])),
     ]
     cache: dict[str, dict] = {}

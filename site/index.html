@@ -84,7 +84,7 @@ $header
       <li><b>$false_confirmed из $negatives</b><span>ложных «да» на кейсах-ловушках, где подтверждать нельзя</span></li>
       <li><b>$rules</b><span>$rules_word, у каждого норма закона, поле документа и тест</span></li>
       <li><b>$median_ms&nbsp;мс</b><span>медиана одной проверки на машине сборки, без сети и реестров</span></li>
-      <li><b>$tests</b><span>$tests_word на Linux и Windows, покрытие $coverage&nbsp;%</span></li>
+      <li><b>$tests</b><span>$tests_word, покрытие $coverage&nbsp;%; CI — Linux и Windows</span></li>
     </ul>
     <p class="fine">Числа собирает код: <a href="$repo/blob/main/evidence.json">evidence.json</a>, <time datetime="$as_of">$as_of_ru</time>. Проверочные кейсы созданы генератором и проверяют логику правил; на документах банка те же метрики снимет пилот.</p>
   </div>
@@ -240,7 +240,7 @@ $scrub_rows
         <tr><td>Строгий профиль</td><td>«да» — только после подписи правил юристом банка и подключения источников. До этого каждый кейс идёт человеку с готовым досье, без человека — $strict_coverage&nbsp;%: так задумано</td><td><code>mandat eval --per-defect 6 --profile strict</code></td></tr>
         <tr><td>Передоверие против Cedar</td><td>$chains&nbsp;$chains_word, решения совпали</td><td><code>pytest tests/test_cedar.py</code></td></tr>
         <tr><td>Скорость</td><td>медиана $median_ms&nbsp;мс, 95&nbsp;% быстрее $p95_ms&nbsp;мс</td><td><code>python scripts/bench.py --rounds 20</code></td></tr>
-        <tr><td>Автотесты</td><td>$tests, покрытие $coverage&nbsp;%, Linux и Windows</td><td><code>make check</code></td></tr>
+        <tr><td>Автотесты</td><td>$tests, покрытие $coverage&nbsp;%; CI — Linux и Windows</td><td><code>make check</code></td></tr>
       </tbody>
     </table>
     </div>
@@ -343,7 +343,7 @@ $scrub_rows
       <li class="reveal"><span class="pts">0–18</span><b>Данные, безопасность и комплаенс</b><span>Ядро работает без внешней сети. ФИО и номера становятся метками до модели, отчёты зашифрованы, каждое чтение записано в журнал. Чек-лист по защите данных: $ready_ok из $ready_all пунктов матрицы готовности закрыты тестами, остальные — за банком.</span><a href="#data">Защита данных</a></li>
       <li class="reveal"><span class="pts">0–22</span><b>Техническая реализация и масштабирование</b><span>$rules&nbsp;$rules_word, четыре ответа, CLI и HTTP API с ролями. Контракт допуска к платежу для ДБО готов, в том числе по открытому стандарту OpenID AuthZEN 1.0. Несколько машин работают с общим хранилищем, медиана проверки — $median_ms&nbsp;мс.</span><a href="cases.html">Кейсы</a></li>
       <li class="reveal"><span class="pts">0–22</span><b>Оценка ценности: unit-экономика, эффект и ROI</b><span>В базовом сценарии проверка полномочий вручную стоит около $unit_manual&nbsp;₽, с «Мандатом» — около $unit_mandat&nbsp;₽, разовые затраты банка окупаются за $payback.</span><a href="economics.html">Калькулятор</a></li>
-      <li class="reveal"><span class="pts">0–16</span><b>Зрелость решения и прогресс</b><span>Допуск платежа и остановка захвата одной командой, подпись юриста под правилом, нормы по первоисточнику, шифрование хранилища, полный прогон тестов на Linux и Windows.</span><a href="$repo/blob/main/submission/APPLICATION.md">Ключевые результаты</a></li>
+      <li class="reveal"><span class="pts">0–16</span><b>Зрелость решения и прогресс</b><span>Допуск платежа и остановка захвата одной командой, подпись юриста под правилом, нормы по первоисточнику, шифрование хранилища, полный прогон тестов в CI на Linux и Windows.</span><a href="$repo/blob/main/submission/APPLICATION.md">Ключевые результаты</a></li>
       <li class="reveal"><span class="pts">0–12</span><b>Подтверждённость проблемы и рынка</b><span>$incidents_9m операций без согласия у юрлиц за девять месяцев 2026 года на $loss_9m_bln&nbsp;млрд&nbsp;₽ по данным Банка России. Пять интервью с представителями банков подтвердили проблему и интерес к пилоту. В Нидерландах и Швеции такой ответ уже продают как отдельный сервис.</span><a href="#pain">Проблема</a></li>
       <li class="reveal"><span class="pts">0–10</span><b>Реалистичность пилота</b><span>Шесть недель в теневом режиме на одной операции, стоп при первом ложном «подтверждено». Пакет для юриста, календарь норм до 2028 года и матрица готовности, где у каждого пункта есть владелец.</span><a href="pilot.html">Пилот</a></li>
     </ol>

@@ -74,6 +74,8 @@ YEAR_COLS = ["F", "G", "H", "I", "J"]
 START_COL, CONST_COL = "E", "D"
 SCEN_COLS = ["D", "E", "F"]
 SHEET_CALC = ["Консервативный", "Базовый", "Оптимистичный"]
+# Вариант для инвестора: базовый сценарий с другим рядом новых банков уровня 1 (строка ВД1 листа «План»).
+FIVE_T1, FIVE = "Пять банков уровня 1", "five_t1"
 
 
 def q(sheet: str) -> str:
@@ -352,7 +354,7 @@ class Plan:
 
     def __init__(self, wb: Workbook, data: dict) -> None:
         self.ws = ws = wb.create_sheet("План")
-        self.rows: dict[tuple[int, str], int] = {}
+        self.rows: dict[tuple[int | str, str], int] = {}
         title(
             ws,
             "План продаж и команды",
@@ -397,6 +399,14 @@ class Plan:
                 r += 1
             self.rows[(s, "total_first")] = self.rows[(s, plan["roles"][0]["id"])]
             r += 1
+        five = plan["five_t1"]
+        section(ws, r, f"Вариант «{FIVE_T1}»: базовый сценарий, кроме этой строки", "K")
+        r += 1
+        self._row(r, "ВД1", five["name"], five["unit"], None, 0, five["values"], INT)
+        ws[f"K{r}"] = f"=SUM(F{r}:J{r})"
+        style_value(ws[f"K{r}"], "calc", INT)
+        self.rows[(FIVE, "new_t1")] = r
+        r += 2
         ws[f"A{r}"] = plan["salary_source"]
         ws[f"A{r}"].font = font(MUTED, size=9, italic=True)
         widths(ws, {"A": 7, "B": 50, "C": 10, "D": 12, "E": 9, **dict.fromkeys(YEAR_COLS, 9), "K": 9})
@@ -1873,6 +1883,37 @@ def calc_sheets(wb: Workbook, inp: Inputs, plan: Plan, market: Columns, data: di
     return blocks
 
 
+def five_t1_sheet(wb: Workbook, inp: Inputs, plan: Plan, market: Columns, data: dict) -> Block:
+    """Вариант «Пять банков уровня 1»: те же формулы, что на листе «Базовый», другой только ряд банков уровня 1."""
+    values = data["plan"][FIVE]["values"]
+    if 1 + sum(values) != 5:
+        raise SystemExit(f"вариант «{FIVE_T1}»: первый банк и ещё {sum(values)} — не пять банков уровня 1")
+    when = ", ".join(str(y) for y, k in zip(data["years"], values, strict=True) for _ in range(k))
+    ws = wb.create_sheet(FIVE_T1)
+    title(
+        ws,
+        f"Вариант: первый банк и ещё {sum(values)} банка уровня 1 к {data['years'][-1]} году",
+        f"Базовый сценарий, в котором другие банки уровня 1 приходят в {when} годах (строка ВД1 листа «План»); "
+        "цены, найм и остальные допущения — как на листе «Базовый», формулы те же. NPV, IRR и потребность "
+        "в финансировании — в столбце «Константа» в конце листа",
+    )
+    row = plan.rows[(FIVE, "new_t1")]
+    blk = Block(
+        ws,
+        4,
+        data,
+        src=lambda key: inp.ref(key, 1),
+        plan=lambda key, col: f"План!{col}{row}" if key == "new_t1" else plan.ref(1, key, col),
+        salary=lambda key: plan.salary(1, key),
+        start_year=f"Допущения!$D${inp.rows['start_year']}",
+        avg=lambda key: market.ext(key, 1),
+    )
+    widths(ws, {"A": 5, "B": 50, "C": 14, "D": 12, "E": 9, **dict.fromkeys(YEAR_COLS, 10), "K": 12, "L": 60})
+    ws.freeze_panes = "F5"
+    page(ws)
+    return blk
+
+
 # ---------------------------------------------------------------- сводка, чувствительность, проверки
 
 
@@ -2266,7 +2307,8 @@ def checks_sheet(wb: Workbook, blocks: list[Block], bank: Columns, market: Colum
             0.15,
             f"={bank.ext('price_share', s)}",
             f"E{r}<=D{r}",
-            "клиент оставляет себе не меньше 85 % эффекта",
+            "клиент оставляет себе не меньше 85 % эффекта. Подписка задана прайсом, эффект — допущениями "
+            "сценария, поэтому при малом эффекте доля выше рамки: цену называем от эффекта, измеренного на пилоте",
             kind="warn",
             fmt=PCT,
         )
@@ -2398,8 +2440,12 @@ def cover_sheet(wb: Workbook, data: dict, checks: dict, summary: dict[str, int])
         ("Эффект для банка", "ставки и ущерб как в презентации, деньги для банка, окупаемость, «купить или сделать»"),
         ("Рынок", "TAM, SAM, SOM снизу вверх и сверху вниз"),
         ("Консервативный, Базовый, Оптимистичный", "полный расчёт сценария: выручка, затраты, отчёт, деньги, NPV"),
-        ("Юнит-экономика", "один банк-клиент: подписка, маржа, CAC, LTV, окупаемость продаж; воронка под план"),
+        (
+            "Юнит-экономика",
+            "один банк-клиент: подписка, маржа, CAC и CAC с окладами, LTV, окупаемость продаж; воронка под план",
+        ),
         ("Чувствительность", "NPV базового сценария при ±20 % по каждому допущению"),
+        (FIVE_T1, "вариант: базовый сценарий, но первый банк и ещё четыре банка уровня 1 к 2031 году"),
         ("Проверки", "целостность модели и рамки допущений"),
         ("Источники", "откуда взяты факты"),
     ]
@@ -2557,7 +2603,7 @@ def unit_sheet(wb: Workbook, inp: Inputs, blocks: list[Block], market: Columns, 
         lambda s, col: f"={yr(s, 'cost_sales', 'K')}/{yr(s, 'deals', 'K')}",
         MLN2,
         "продажи и маркетинг за 2027–2031 / новых договоров. Время основателей, которые продают сами "
-        "до найма менеджера, сюда не входит: оно в их окладах",
+        "до найма менеджера, сюда не входит: оно в их окладах; оценка сверху — ниже в этом разделе",
     )
     u.row(
         "lifetime",
@@ -2591,6 +2637,34 @@ def unit_sheet(wb: Workbook, inp: Inputs, blocks: list[Block], market: Columns, 
         lambda s, col: f"={own('cac', col)}/({own('arpa', col)}*{own('gm', col)}/12)",
         MONTHS,
         "CAC / месячная валовая прибыль с банка. Подписка начинается на следующий год после договора",
+    )
+    u.row(
+        "cac_full",
+        "CAC с окладами основателей и менеджера по продажам (оценка сверху)",
+        "млн ₽",
+        lambda s, col: (
+            f"=({yr(s, 'cost_sales', 'K')}+({yr(s, 'pay_founders', 'K')}+{yr(s, 'pay_sales', 'K')})"
+            f"*(1+{yr(s, 'contrib', 'K')}/{yr(s, 'payroll', 'K')}))/{yr(s, 'deals', 'K')}"
+        ),
+        MLN2,
+        "к продажам отнесён весь фонд оплаты труда основателей и менеджера по продажам за 2027–2031 с долей "
+        "взносов, хотя основатели ещё ведут продукт и пилоты",
+    )
+    u.row(
+        "ltv_cac_full",
+        "LTV / CAC с окладами",
+        "раз",
+        lambda s, col: f"={own('ltv', col)}/{own('cac_full', col)}",
+        NUM1,
+        "оценка снизу для отношения LTV / CAC",
+    )
+    u.row(
+        "payback_full",
+        "Окупаемость CAC с окладами подпиской",
+        "месяцев",
+        lambda s, col: f"={own('cac_full', col)}/({own('arpa', col)}*{own('gm', col)}/12)",
+        MONTHS,
+        "CAC с окладами / месячная валовая прибыль с банка",
     )
 
     u.section("4. Воронка продаж 2027–2031: сколько встреч и пилотов нужно плану")
@@ -2816,6 +2890,7 @@ def recalc(path: Path) -> None:
 def read_values(
     path: Path,
     blocks: list[Block],
+    five: Block,
     bank: Columns,
     market: Columns,
     unit: Columns,
@@ -2837,17 +2912,17 @@ def read_values(
         "as_of": data["as_of"],
         "errors": errors,
     }
-    calc = []
-    for s, blk in enumerate(blocks):
-        ws = wb[SHEET_CALC[s]]
+    def block_values(ws: Worksheet, blk: Block) -> dict:
         series = {
             k: [ws[f"{c}{r}"].value for c in YEAR_COLS]
             for k, r in blk.rows.items()
             if ws[f"F{r}"].value is not None and not str(k).startswith("f_")
         }
         consts = {k: ws[f"D{r}"].value for k, r in blk.rows.items() if ws[f"D{r}"].value is not None}
-        calc.append({"series": series, "const": consts})
-    out["calc"] = calc
+        return {"series": series, "const": consts}
+
+    out["calc"] = [block_values(wb[SHEET_CALC[s]], blk) for s, blk in enumerate(blocks)]
+    out[FIVE] = block_values(wb[FIVE_T1], five)
     for name, sheet in (("bank", bank), ("market", market), ("unit", unit)):
         ws = wb[sheet.name]
         out[name] = {k: [ws[f"{c}{r}"].value for c in SCEN_COLS] for k, r in sheet.rows.items()}
@@ -2918,6 +2993,7 @@ def build(recalculate: bool = True) -> dict | None:
             cell = market.ws[f"{SCEN_COLS[s]}{market.rows[key]}"]
             cell.value = cell.value.replace(f"{{{row_key}}}", str(blocks[s].rows[row_key]))
     unit = unit_sheet(wb, inp, blocks, market, data)
+    five = five_t1_sheet(wb, inp, plan, market, data)
     summary = summary_sheet(wb, blocks, bank, market, data)
     sens = sensitivity_sheet(wb, inp, plan, market, data, blocks[1])
     checks = checks_sheet(wb, blocks, bank, market, sens, data)
@@ -2935,6 +3011,7 @@ def build(recalculate: bool = True) -> dict | None:
         *SHEET_CALC,
         "Юнит-экономика",
         "Чувствительность",
+        FIVE_T1,
         "Проверки",
         "Источники",
     ]
@@ -2960,7 +3037,7 @@ def build(recalculate: bool = True) -> dict | None:
     if not recalculate:
         return None
     recalc(XLSX)
-    values = read_values(XLSX, blocks, bank, market, unit, sens, checks, data)
+    values = read_values(XLSX, blocks, five, bank, market, unit, sens, checks, data)
     VALUES.write_text(json.dumps(values, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return values
 
