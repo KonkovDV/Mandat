@@ -395,6 +395,11 @@ def test_tochka_page_shows_its_own_deck_and_stays_out_of_the_menu(site):
     assert 'aria-current="page"' not in page
     for name in [*PAGES, "404"]:
         assert "tochka.html" not in _page(site, name), f"{name}: ссылка на страницу для Точки"
+    # Отдельный раздел: без меню, карты сайта и маршрутов по ролям; оговорка подвала не называет вымышленными
+    # людей и компании со слайдов, вымышлены только демо-кейсы.
+    assert 'class="nav"' not in page and 'class="foot-map"' not in page
+    assert 'id="site-routes"' not in page and "js/nav.js" not in page
+    assert "Организации, люди и документы на страницах" not in page and "демо-кейсах вымышлены" in page
 
 
 def test_speculation_rules_prerender_only_site_pages(site):

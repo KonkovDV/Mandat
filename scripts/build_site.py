@@ -824,19 +824,19 @@ def _logo() -> str:
     )
 
 
-def _header(active: str) -> str:
+def _header(active: str, menu: bool = True) -> str:
+    """Шапка: знак, меню сайта и смена темы. Страница по прямой ссылке (menu=False) живёт сама по себе:
+    знак ведёт на сайт, а меню чужих ей страниц нет."""
     current = ' aria-current="page"'
     links = "\n      ".join(
         f'<a href="{name}.html"{current if name == active else ""}>{title}</a>' for name, title in PAGES[1:]
     )
     home = current if active == "index" else ""
+    nav = f'\n    <nav class="nav" aria-label="Страницы сайта">\n      {links}\n    </nav>' if menu else ""
     return f"""<a class="skip-link" href="#main">К содержанию</a>
 <header class="top" id="top">
   <div class="wrap bar">
-    <a class="brand" href="index.html"{home}>{_logo()}</a>
-    <nav class="nav" aria-label="Страницы сайта">
-      {links}
-    </nav>
+    <a class="brand" href="index.html"{home}>{_logo()}</a>{nav}
     <button class="theme" type="button" aria-label="Сменить тему">{THEME_ICON}</button>
   </div>
 </header>"""
@@ -880,7 +880,9 @@ def _commit() -> tuple[str, str]:
     return sha, os.environ.get("GITHUB_RUN_ID", "")
 
 
-def _footer(as_of: str, engine: str) -> str:
+def _footer(as_of: str, engine: str, direct: bool = False) -> str:
+    """Подвал: карта сайта, оговорка о демо и строка сборки. У страницы по прямой ссылке (direct) карты сайта нет,
+    а оговорка своя: на слайдах настоящие люди и компании, вымышлены только демо-кейсы."""
     sha, run = _commit()
     built = (
         f'из коммита <a href="{REPO}/commit/{_esc(sha)}"><code>{_esc(sha[:7])}</code></a>'
@@ -893,9 +895,13 @@ def _footer(as_of: str, engine: str) -> str:
         "их подписью. Организации, люди и документы на страницах и в отчётах вымышлены."
     )
     links = f'<a href="{REPO}">Код на GitHub</a> · <a href="#top">Наверх</a>'
+    site_map = f"\n    {_site_map()}"
+    if direct:
+        note = "Компании и люди в демо-кейсах вымышлены."
+        links = f'<a href="index.html">Сайт «Мандата»</a> · {links}'
+        site_map = ""
     return f"""<footer class="foot">
-  <div class="wrap">
-    {_site_map()}
+  <div class="wrap">{site_map}
     <p>{note}</p>
     <div class="row"><span>Сборка {as_of} {built}{ci}, {engine}</span><span class="foot-links">{links}</span></div>
   </div>
@@ -1457,13 +1463,14 @@ def build(out: Path, demo_dir: Path | None = None) -> Path:
             "</body>", f'<script type="application/json" id="site-routes">{routes}</script>\n</body>', 1
         )
         (out / f"{name}.html").write_text(_typo(page), encoding="utf-8")
-    # Инвестиционная презентация для программы Точки: тот же просмотр слайдов, своя колода и свои файлы.
+    # Инвестиционная презентация для программы Точки: тот же просмотр слайдов, своя колода и свои файлы. Это отдельный
+    # раздел: шапка без меню сайта, подвал без карты, маршрутов по ролям (js/nav.js) нет.
     tochka = _slides("tochka")
     page = Template((SITE / "tochka.html").read_text(encoding="utf-8")).substitute(
         {
             **base,
-            "header": _header(""),
-            "footer": footer,
+            "header": _header("", menu=False),
+            "footer": _footer(base["as_of_ru"], base["engine"], direct=True),
             "data": _json_block(tochka),
             "tochka_items": _slide_items(tochka),
             "tochka_first_src": _esc(tochka["slides"][0]["src"]),
@@ -1473,8 +1480,7 @@ def build(out: Path, demo_dir: Path | None = None) -> Path:
             "model_version": _esc(model["version"]),
         }
     )
-    page = page.replace("</head>", f'<script type="module" src="js/nav.js"></script>\n{SPECULATION}\n</head>', 1)
-    page = page.replace("</body>", f'<script type="application/json" id="site-routes">{routes}</script>\n</body>', 1)
+    page = page.replace("</head>", f"{SPECULATION}\n</head>", 1)
     (out / "tochka.html").write_text(_typo(page), encoding="utf-8")
     page404 = Template((SITE / "404.html").read_text(encoding="utf-8")).substitute(
         {**base, "header": _header(""), "footer": footer, "data": "null", "sitemap": _lost_map()}
