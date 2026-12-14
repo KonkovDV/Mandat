@@ -95,7 +95,9 @@ function render(c) {
   );
   const parts = [head, facts];
   if (c.objection) {
-    parts.push(el("div", { class: "objection" }, el("b", { text: "Сильнейшее возражение" }), el("span", { text: c.objection })));
+    // Под «подтверждено» сигнал — не возражение против вердикта: подпись как в карточке отчёта и в консоли.
+    const label = c.verdict === "confirmed" ? "На что обратить внимание" : "Сильнейшее возражение";
+    parts.push(el("div", { class: "objection" }, el("b", { text: label }), el("span", { text: c.objection })));
   }
   parts.push(el("h3", { text: "Даты, на которых держится ответ" }), timeline(c));
   parts.push(el("h3", { text: "Проверки" }), checks(c));

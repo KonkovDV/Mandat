@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-13T17:20:47+00:00",
+  "generated_at": "2026-12-14T08:54:00+00:00",
   "engine": "mandat/0.5.2",
   "source": {
-    "base_commit": "992adae9a08790549003294a2f43a4a6a4408d27",
+    "base_commit": "296812e45904ac34939a08e67ba5f829dd410458",
     "sources": [
       "src",
       "tests",
@@ -12,7 +12,7 @@
       "requirements",
       "pyproject.toml"
     ],
-    "sha256": "6d60bb63966fc7e3d3931b0358911a538b38ae4ca99b59cd7c5f051205ba4099",
+    "sha256": "35f9768c0b52d3d16b81861f21129347fdce01a26f8ffb29129b128980e23972",
     "check": "python scripts/build_evidence.py --verify-source"
   },
   "python": "3.13.18",
@@ -85,7 +85,7 @@
       },
       "14_old_director_charter_cleared": {
         "verdict": "confirmed",
-        "reproducibility_hash": "d3295068a093c7fdcc5b56d7979d4e3ca4b175634e6dfc58d1143a09e19a34a8"
+        "reproducibility_hash": "c98b195aebcf835eb2a26d99a267c74b8085cebf3ac8e3267d74d2dfb910a488"
       }
     }
   },
@@ -187,15 +187,15 @@
   "latency": {
     "command": "python scripts/bench.py --rounds 20",
     "cases": 280,
-    "median_ms": 1.1,
-    "p95_ms": 1.52,
+    "median_ms": 1.27,
+    "p95_ms": 1.77,
     "machine": "x86_64, Python 3.13.18",
     "scope": "разбор XML и JSON, 39 правил, свёртка, отчёт; без сети и без модели"
   },
   "tests": {
     "command": "python -m pytest -q",
     "returncode": 0,
-    "summary": "3216 passed in 175.84s (0:02:55)",
+    "summary": "3216 passed in 224.18s (0:03:44)",
     "passed": 3216,
     "collected": 3216,
     "coverage_percent": 96.0

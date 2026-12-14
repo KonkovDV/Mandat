@@ -559,7 +559,6 @@ const TERMINAL = {
     T(s, "Коньков Дмитрий", L, 6.12, 4.0, 0.34, { size: 14, bold: true, color: C.background1 });
     T(s, "руководитель проекта «Мандат»", L, 6.46, 4.0, 0.3, { size: 12, color: TINT.ice });
     T(s, "Предложение о пилоте · декабрь 2026", 4.3, 6.46, 3.9, 0.3, { size: 12, color: TINT.ice, align: "right" });
-    T(s, "Анна — фирменный персонаж «Мандата», не член команды", R - 4.2, 7.08, 4.2, 0.26, { size: 9, color: TINT.ice, align: "right", valign: "middle" });
     s.addNotes("[0:00–0:08] Здравствуйте, мы команда «Мандат». Отвечаем банку, может ли человек провести операцию за компанию в этот день, и показываем почему.");
   }
 
@@ -1003,15 +1002,15 @@ const TERMINAL = {
     ["FF6B6B", "FFC35A", "5FD39A"].forEach((c, i) => s.addShape(pres.shapes.OVAL, { x: L + 0.16 + i * 0.18, y: TOP + 0.11, w: 0.12, h: 0.12, fill: { color: c }, line: { type: "none" }, objectName: "Кнопка окна" }));
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: L + 0.8, y: TOP + 0.06, w: fw - 1.0, h: 0.22, rectRadius: 0.11, fill: { color: "FFFFFF" }, line: { type: "none" }, objectName: "Адресная строка" });
     T(s, "var/demo/14_old_director_charter_cleared.html", L + 0.92, TOP + 0.06, fw - 1.2, 0.22, { size: 9, color: TINT.text2, valign: "middle" });
-    s.addImage({ path: path.join(ASSETS, "demo-card-14.jpg"), x: L + 0.06, y: TOP + barH + 0.04, w: imgW, h: imgH, altText: "Скриншот карточки вердикта демо-кейса 14: «ПОДТВЕРЖДЕНО», сильнейшее возражение — смена руководителя с нормой п. 1 ст. 188 ГК РФ, операция на 480 000 ₽ 20.10.2026, организация и сигнал мониторинга" });
-    // Метки на скриншоте: доли ширины и высоты кадра capture_demo.js (вердикт, возражение, стороны, сигналы)
+    s.addImage({ path: path.join(ASSETS, "demo-card-14.jpg"), x: L + 0.06, y: TOP + barH + 0.04, w: imgW, h: imgH, altText: "Скриншот карточки вердикта демо-кейса 14: «ПОДТВЕРЖДЕНО», на что обратить внимание — смена руководителя с нормой п. 1 ст. 188 ГК РФ, операция на 480 000 ₽ 20.10.2026, организация и сигнал мониторинга" });
+    // Метки на скриншоте: доли ширины и высоты кадра capture_demo.js (вердикт, на что обратить внимание, стороны, сигналы)
     const ix = L + 0.06, iy = TOP + barH + 0.04;
     [[0.31, 0.232], [0.966, 0.278], [0.962, 0.472], [0.162, 0.782]].forEach(([fx, fy], i) => {
       const mx = ix + fx * imgW - 0.15, my = iy + fy * imgH - 0.15;
       s.addShape(pres.shapes.OVAL, { x: mx, y: my, w: 0.3, h: 0.3, fill: { color: HEX.accent1 }, line: { color: "FFFFFF", width: 2 }, shadow: shadow(), objectName: `Метка ${i + 1}` });
       T(s, String(i + 1), mx, my, 0.3, 0.3, { size: 11, bold: true, color: C.background1, align: "center", valign: "middle" });
     });
-    ["вердикт", "сильнейшее возражение с нормой", "операция, организация, заявитель", "сигнал мониторинга"].forEach((t, i) => {
+    ["вердикт", "на что обратить внимание, с нормой", "операция, организация, заявитель", "сигнал мониторинга"].forEach((t, i) => {
       const lx = L + (i % 2) * (fw / 2), ly = TOP + fh + 0.1 + Math.floor(i / 2) * 0.27;
       s.addShape(pres.shapes.OVAL, { x: lx, y: ly + 0.02, w: 0.2, h: 0.2, fill: { color: HEX.accent1 }, line: { type: "none" }, objectName: "Метка легенды" });
       T(s, String(i + 1), lx, ly + 0.02, 0.2, 0.2, { size: 8.5, bold: true, color: C.background1, align: "center", valign: "middle" });

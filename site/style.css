@@ -919,6 +919,11 @@ a.pager-card:hover { border-color: var(--accent); }
   .pager-card.next { order: -1; padding-right: 96px; }
   .pager-art { width: 72px; height: 72px; right: 12px; }
 }
+/* На сложенном телефоне рядом с картинкой длинное название («Доказательства») рвётся посреди слова */
+@media (max-width: 340px) {
+  .pager-card.next { padding-right: 20px; }
+  .pager-art { display: none; }
+}
 
 /* Ход маршрута внизу экрана: роль, шаги, «Дальше» и закрыть. Уступает место «Дальше» внизу страницы. */
 .routebar { position: fixed; z-index: 30; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--card) 88%, transparent); -webkit-backdrop-filter: saturate(160%) blur(16px); backdrop-filter: saturate(160%) blur(16px); box-shadow: 0 10px 30px rgb(11 31 68 / 18%); transition: opacity .25s var(--ease), transform .25s var(--ease), visibility .25s; }
