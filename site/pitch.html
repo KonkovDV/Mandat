@@ -41,7 +41,7 @@ $header
     </figure>
     <p class="kicker">Презентация</p>
     <h1>$pitch_count $pitch_word на пять минут и приложение для вопросов</h1>
-    <p class="lead">Те же слайды, что в PDF и PPTX. Под каждым слайдом — что говорит докладчик. Листайте стрелками или пробелом, F — во весь экран, у каждого слайда свой адрес: <code>pitch.html#7</code>.</p>
+    <p class="lead">Те же слайды, что в PDF и PPTX. Под слайдами питча — что говорит докладчик, у каждого слайда свой адрес: <code>pitch.html#7</code>.</p>
     <p class="cta">
       <a class="btn primary" href="materials/Mandat.pdf">Скачать PDF</a>
       <a class="btn" href="materials/Mandat.pptx">Скачать PPTX</a>
@@ -54,12 +54,13 @@ $header
   <div class="wrap">
     <div class="viewer" id="viewer" hidden>
       <div class="stage" id="stage">
-        <img id="slide-img" src="slides/$first_slide_src" alt="$first_slide_alt" width="1600" height="900" fetchpriority="high">
+        <img id="slide-img" src="slides/$first_slide_src" alt="$first_slide_alt" width="1600" height="900" fetchpriority="high" draggable="false">
       </div>
       <div class="controls">
         <button class="btn small" type="button" id="prev" aria-label="Предыдущий слайд">←</button>
         <button class="btn small" type="button" id="next" aria-label="Следующий слайд">→</button>
         <button class="btn small" type="button" id="full">Во весь экран</button>
+        <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> — листать, <kbd>F</kbd> — во весь экран</span>
         <span class="pos" id="cnt" aria-live="polite"></span>
       </div>
       <div class="progress" aria-hidden="true"><i id="pg"></i></div>

@@ -1,5 +1,6 @@
-// Просмотр слайдов: стрелки, PageUp и PageDown, пробел, Home и End, F — во весь экран (Ctrl+F остаётся поиском),
-// свайп на телефоне, адрес #N у каждого слайда. Под слайдом — текст выступления из заметок докладчика.
+// Просмотр слайдов: ← и →, PageUp и PageDown (их шлёт пульт докладчика), Home и End; F — во весь экран (Ctrl+F
+// остаётся поиском). Пробел и ↑ ↓ листают слайды только во весь экран, на странице они её прокручивают.
+// Свайп пальцем или мышью, адрес #N у каждого слайда. Под слайдом — текст выступления из заметок докладчика.
 import { data, el } from "./common.js";
 
 const deck = data("page-data");
@@ -53,7 +54,7 @@ function go(i, push = true) {
   const parts = [
     el("p", { class: "kicker", text: `${section}${s.kicker ? ` · ${s.kicker}` : ""}` }),
     el("h2", { text: s.title }),
-    ...(s.notes ? s.notes.split(/\n+/).map((p) => el("p", { text: p })) : [el("p", { class: "note", text: "Слайд приложения: открывается под вопрос эксперта или инвестора, текста выступления нет." })]),
+    ...(s.notes ? s.notes.split(/\n+/).map((p) => el("p", { text: p })) : [el("p", { class: "note", text: "Слайд приложения — для ответов на вопросы, текста выступления нет." })]),
   ];
   if (s.source) parts.push(el("p", { class: "fine", text: `Источник: ${s.source}` }));
   notes.replaceChildren(...parts);
@@ -84,14 +85,22 @@ if (slides.length) {
   document.getElementById("prev").addEventListener("click", () => go(cur - 1));
   document.getElementById("next").addEventListener("click", () => go(cur + 1));
   document.getElementById("full").addEventListener("click", fullscreen);
+  // Щелчок по слайду: левая треть — назад, остальное — вперёд. После свайпа браузер присылает и щелчок:
+  // его пропускаем, иначе одно движение мышью перелистнуло бы два слайда.
+  let x0 = null;
+  let swiped = false;
   stage.addEventListener("click", (event) => {
+    if (swiped) { swiped = false; return; }
     const box = stage.getBoundingClientRect();
     go(event.clientX - box.left > box.width / 3 ? cur + 1 : cur - 1);
   });
-  let x0 = null;
-  stage.addEventListener("pointerdown", (event) => { x0 = event.clientX; });
+  stage.addEventListener("pointerdown", (event) => { x0 = event.clientX; swiped = false; });
+  stage.addEventListener("pointercancel", () => { x0 = null; });
   stage.addEventListener("pointerup", (event) => {
-    if (x0 !== null && Math.abs(event.clientX - x0) > 40) go(event.clientX < x0 ? cur + 1 : cur - 1);
+    if (x0 !== null && Math.abs(event.clientX - x0) > 40) {
+      swiped = true;
+      go(event.clientX < x0 ? cur + 1 : cur - 1);
+    }
     x0 = null;
   });
   addEventListener("keydown", (event) => {
@@ -100,8 +109,10 @@ if (slides.length) {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
     const k = event.key;
     if ((k === " " || k === "Enter") && /^(BUTTON|A)$/.test(tag)) return;
-    if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(k)) { event.preventDefault(); go(cur + 1); }
-    else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(k)) { event.preventDefault(); go(cur - 1); }
+    // Во весь экран прокручивать нечего: там пробел и ↑ ↓ тоже листают, как в Keynote и PowerPoint.
+    const full = document.fullscreenElement === stage;
+    if (k === "ArrowRight" || k === "PageDown" || (full && (k === "ArrowDown" || k === " "))) { event.preventDefault(); go(cur + 1); }
+    else if (k === "ArrowLeft" || k === "PageUp" || (full && k === "ArrowUp")) { event.preventDefault(); go(cur - 1); }
     else if (k === "Home") { event.preventDefault(); go(0); }
     else if (k === "End") { event.preventDefault(); go(slides.length - 1); }
     else if (/^[fFаА]$/.test(k)) fullscreen();

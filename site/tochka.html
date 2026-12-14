@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="$csp">
 <title>Инвестиционная презентация для программы Точки — Мандат</title>
-<meta name="description" content="Инвестиционная презентация «Мандата» для программы Точки для стартапов: $tochka_count $tochka_word питча и приложение с ответами на вопросы инвестора, PDF и PPTX.">
+<meta name="description" content="«Мандат» проверяет для банка полномочия представителя компании. Инвестиционная презентация для программы Точки: $tochka_count $tochka_word питча с текстом выступления, ответы на вопросы инвестора, PDF и PPTX.">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1426" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Мандат — инвестиционная презентация для программы Точки">
-<meta property="og:description" content="Инвестиционная презентация «Мандата» для программы Точки для стартапов: $tochka_count $tochka_word питча и приложение с ответами на вопросы инвестора, PDF и PPTX.">
+<meta property="og:description" content="«Мандат» проверяет для банка полномочия представителя компании. Инвестиционная презентация для программы Точки: $tochka_count $tochka_word питча с текстом выступления, ответы на вопросы инвестора, PDF и PPTX.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ru_RU">
 <meta property="og:site_name" content="Мандат">
@@ -40,27 +40,29 @@ $header
       <img src="img/anna-final-480.webp" srcset="img/anna-final-480.webp 480w, img/anna-final-960.webp 960w" sizes="200px" width="480" height="720" data-subject="0 0.03 0.8 1" alt="Анна, амбассадор «Мандата», с планшетом">
     </figure>
     <p class="kicker">Заявка в программу Точки для стартапов</p>
-    <h1>Инвестиционная презентация: $tochka_count $tochka_word на шесть минут и приложение</h1>
-    <p class="lead">Слайды по шаблону программы: рынок, клиенты, продукт, трекшн, бизнес-модель, финансы и запрос к Точке. Те же слайды, что в PDF и PPTX, под каждым — текст выступления. Листайте стрелками или пробелом, F — во весь экран, у каждого слайда свой адрес: <code>tochka.html#18</code>.</p>
+    <h1>Инвестиционная презентация «Мандата»</h1>
+    <p class="lead">«Мандат» отвечает банку, может ли человек провести операцию от имени компании в этот день, и показывает, на чём держится ответ. Ниже — $tochka_count $tochka_word на шесть минут с текстом выступления и приложение с ответами на вопросы инвестора.</p>
     <p class="cta">
       <a class="btn primary" href="materials/Mandat_Tochka.pdf">Скачать PDF</a>
       <a class="btn" href="materials/Mandat_Tochka.pptx">Скачать PPTX</a>
       <a class="btn" href="materials/Mandat_financial_model.xlsx">Финансовая модель, XLSX</a>
+      <a class="more" href="index.html">Демо в браузере</a>
     </p>
-    <p class="fine">Смотреть удобнее PDF: в PPTX шрифты не встроены, и без Golos Text и Manrope PowerPoint подставит другие. Числа на слайдах — из прогона ядра $as_of_ru и финансовой модели $model_version. Как всё работает, показывают <a href="index.html">демо в браузере</a> и <a href="economics.html">экономика для банка</a>.</p>
+    <p class="fine">Числа — из прогона $as_of_ru и финансовой модели $model_version. Смотреть лучше в PDF: в PPTX шрифты не встроены.</p>
   </div>
 </section>
 
-<section class="sec">
+<section class="sec deck-sec" aria-label="Слайды и текст выступления">
   <div class="wrap">
     <div class="viewer" id="viewer" hidden>
       <div class="stage" id="stage">
-        <img id="slide-img" src="slides/$tochka_first_src" alt="$tochka_first_alt" width="1600" height="900" fetchpriority="high">
+        <img id="slide-img" src="slides/$tochka_first_src" alt="$tochka_first_alt" width="1600" height="900" fetchpriority="high" draggable="false">
       </div>
       <div class="controls">
         <button class="btn small" type="button" id="prev" aria-label="Предыдущий слайд">←</button>
         <button class="btn small" type="button" id="next" aria-label="Следующий слайд">→</button>
         <button class="btn small" type="button" id="full">Во весь экран</button>
+        <span class="key-hint"><kbd>←</kbd> <kbd>→</kbd> — листать, <kbd>F</kbd> — во весь экран</span>
         <span class="pos" id="cnt" aria-live="polite"></span>
       </div>
       <div class="progress" aria-hidden="true"><i id="pg"></i></div>
